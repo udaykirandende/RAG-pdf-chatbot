@@ -1,0 +1,29 @@
+{
+  "description": "Tiny synthetic fixture to verify metric calculations only; not a chatbot performance benchmark.",
+  "queries": [
+    {
+      "question_id": "q1",
+      "retrieved_ids": ["chunk-a", "chunk-x", "chunk-b"],
+      "relevant_ids": ["chunk-a", "chunk-b"],
+      "predicted_citations": ["guide:p1", "guide:p3"],
+      "gold_citations": ["guide:p1"],
+      "supported_claims": 2,
+      "total_claims": 2,
+      "latency_ms": 120,
+      "prediction": "the system stores indexed document chunks",
+      "reference_answer": "the system stores document chunks"
+    },
+    {
+      "question_id": "q2",
+      "retrieved_ids": ["chunk-y", "chunk-c", "chunk-z"],
+      "relevant_ids": ["chunk-c"],
+      "predicted_citations": ["manual:p2"],
+      "gold_citations": ["manual:p2"],
+      "supported_claims": 1,
+      "total_claims": 2,
+      "latency_ms": 180,
+      "prediction": "retrieval finds supporting evidence",
+      "reference_answer": "retrieval finds evidence"
+    }
+  ]
+}
