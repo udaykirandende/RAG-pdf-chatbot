@@ -44,6 +44,8 @@ def extract_profile_facts(message: str) -> dict[str, str]:
         match = pattern.search(message)
         if match:
             candidate = " ".join(match.group(1).strip(" .,!?:;").split())
+            for separator in (" and ", " i'm ", " i am ", " from ", " currently "):
+                candidate = candidate.split(separator, 1)[0].strip()
             if candidate and candidate.split()[0].lower() not in NAME_STOPWORDS:
                 facts["name"] = candidate
                 break
