@@ -40,7 +40,6 @@ class PersistentStore:
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at)")
-            db.execute("PRAGMA foreign_keys = ON")
 
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=15)
@@ -80,12 +79,12 @@ class PersistentStore:
         candidate = self._password_hash(password, row[2])
         return row[0] if hmac.compare_digest(candidate, row[1]) else None
 
-    def create_conversation(self, user_id: str) -> str:
+    def create_conversation(self, user_id: str, title: str = "New conversation") -> str:
         conversation_id = str(uuid.uuid4())
         with self._connect() as db:
             db.execute(
-                "INSERT INTO conversations(conversation_id,user_id) VALUES(?,?)",
-                (conversation_id, user_id),
+                "INSERT INTO conversations(conversation_id,user_id,title) VALUES(?,?,?)",
+                (conversation_id, user_id, title[:120].strip() or "New conversation"),
             )
         return conversation_id
 
