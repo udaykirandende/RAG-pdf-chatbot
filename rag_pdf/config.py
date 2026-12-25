@@ -13,6 +13,7 @@ class Settings:
         "GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct"
     )
     groq_transcription_model: str = os.getenv("GROQ_TRANSCRIPTION_MODEL", "whisper-large-v3-turbo")
+    groq_transcription_language: str = os.getenv("GROQ_TRANSCRIPTION_LANGUAGE", "en").strip().lower()
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
     chunk_size: int = int(os.getenv("CHUNK_SIZE", "900"))
     chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "150"))
