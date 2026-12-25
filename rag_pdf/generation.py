@@ -21,7 +21,8 @@ def _source_list(evidence: list[dict]) -> str:
 
 
 def answer_question(question: str, evidence: list[dict],
-                    visual_images: list[dict] | None = None) -> str:
+                    visual_images: list[dict] | None = None,
+                    conversation_history: list[dict] | None = None) -> str:
     if not evidence and not visual_images:
         return "I could not find sufficiently similar evidence in the indexed documents."
     if not settings.groq_api_key:
@@ -35,7 +36,14 @@ def answer_question(question: str, evidence: list[dict],
         if meta.get("section"):
             label += f" [{meta['section']}]"
         excerpts.append(f"EXCERPT {i} {label}\n{item['text']}")
+    history_text = ""
+    if conversation_history:
+        history_text = "\n".join(
+            str(item.get("role", "user")).title() + ": " + str(item.get("content", ""))
+            for item in conversation_history
+        )
     user_content = [{"type": "text", "text": (
+        (f"Recent conversation (for resolving references only):\n{history_text}\n\n" if history_text else "") +
         f"Question: {question}\n\nRetrieved text evidence:\n" +
         ("\n\n".join(excerpts) if excerpts else "No text chunks were retrieved.")
     )}]
