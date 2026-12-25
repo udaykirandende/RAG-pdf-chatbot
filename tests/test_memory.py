@@ -42,3 +42,12 @@ def test_last_question_is_recalled_from_persistent_conversation(tmp_path):
 def test_memory_answer_uses_saved_profile():
     answer = format_memory_answer("What is my name?", {"name": "Uday Kiran"}, None, [])
     assert "Uday Kiran" in answer
+
+
+
+def test_explicit_remember_instruction_is_persistable():
+    facts = extract_profile_facts("Remember that I prefer concise answers.")
+    assert len(facts) == 1
+    key, value = next(iter(facts.items()))
+    assert key.startswith("note_")
+    assert value == "I prefer concise answers"
