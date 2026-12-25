@@ -5,9 +5,9 @@ import streamlit as st
 from rag_pdf.config import settings
 from rag_pdf.ingestion import ingest_document
 from rag_pdf.retrieval import HybridRetriever
-from rag_pdf.generation import answer_question
+from rag_pdf.generation import answer_question, answer_chat
 from rag_pdf.visual import requires_visual_evidence, load_visual_evidence
-from rag_pdf.memory import build_contextual_query, recent_history
+from rag_pdf.memory import (build_contextual_query, recent_history, is_memory_question,\n                            is_greeting, extract_profile_facts, format_memory_answer,\n                            is_document_specific)
 from rag_pdf.response_cache import ResponseCache
 from rag_pdf.persistent_store import PersistentStore
 
@@ -204,40 +204,60 @@ question = st.chat_input("Ask a question or follow up on the previous answer..."
 if question and question.strip():
     conversation_id = st.session_state.current_conversation_id
     history = recent_history(st.session_state.messages, settings.chat_history_turns)
-    retrieval_query = build_contextual_query(question, history)
     started = time.perf_counter()
-    visual_query = requires_visual_evidence(retrieval_query)
-    with st.spinner("Retrieving evidence and preparing an answer..."):
-        results = retriever.search(retrieval_query, settings.retrieval_k)
-        visual_images = (
-            load_visual_evidence(results, settings.upload_dir, settings.visual_max_pages)
-            if visual_query and results else []
-        )
-        evidence_ids = [item["id"] for item in results]
-        evidence_ids.extend("visual:" + str(item["source"]) + ":" + str(item["page"]) for item in visual_images)
-        model_name = settings.groq_vision_model if visual_images else settings.groq_model
-        scope = response_cache.scope_key(evidence_ids, history, model_name, user_id)
-        query_vector = retriever.encoder.encode(
-            [retrieval_query], normalize_embeddings=True
-        )[0].tolist()
-        response, cache_kind = response_cache.get(retrieval_query, scope, query_vector)
+    visual_query = False
+    cache_kind = "bypass"
+    response = ""
 
-        if response is None:
+    with st.spinner("Checking conversation memory and preparing an answer..."):
+        # Save explicit profile facts before generating a response.
+        profile_facts = extract_profile_facts(question)
+        for memory_key, memory_value in profile_facts.items():
+            store.save_memory(user_id, memory_key, memory_value)
+        memories = store.get_memories(user_id)
+
+        if is_memory_question(question):
+            previous_question = store.last_user_question(user_id, conversation_id)
+            recalled = store.search_messages(user_id, question, limit=5)
+            response = format_memory_answer(question, memories, previous_question, recalled)
+        elif profile_facts:
+            name = profile_facts.get("name")
+            response = (f"Nice to meet you, **{name}**. I'll remember your name for future conversations."
+                        if name else "Thanks for introducing yourself. I'll use the details you've shared in this conversation.")
+        elif is_greeting(question):
+            response = answer_chat(question, history, memories)
+        else:
+            retrieval_query = build_contextual_query(question, history)
+            visual_query = requires_visual_evidence(retrieval_query)
+            results = retriever.search(retrieval_query, settings.retrieval_k)
+            visual_images = (
+                load_visual_evidence(results, settings.upload_dir, settings.visual_max_pages)
+                if visual_query and results else []
+            )
+
             if results or visual_images:
-                try:
+                evidence_ids = [item["id"] for item in results]
+                evidence_ids.extend("visual:" + str(item["source"]) + ":" + str(item["page"])
+                                    for item in visual_images)
+                model_name = settings.groq_vision_model if visual_images else settings.groq_model
+                scope = response_cache.scope_key(evidence_ids, history, model_name, user_id)
+                query_vector = retriever.encoder.encode(
+                    [retrieval_query], normalize_embeddings=True
+                )[0].tolist()
+                response, cache_kind = response_cache.get(retrieval_query, scope, query_vector)
+                if response is None:
                     response = answer_question(question, results, visual_images, history)
-                except Exception as exc:
-                    response = f"Answer generation unavailable: {exc}"
+                    response_cache.put(retrieval_query, scope, query_vector, response)
+            elif is_document_specific(question):
+                response = ("I couldn't find a sufficiently relevant passage in the indexed documents. "
+                            "Check that the correct file is uploaded and indexed, or try using the document's exact terminology.")
             else:
-                response = (
-                    "No evidence met the configured similarity threshold. "
-                    "Try rephrasing the question or reviewing the indexed documents."
-                )
-            if not response.startswith("Answer generation unavailable:"):
-                response_cache.put(retrieval_query, scope, query_vector, response)
+                # No document match is not a conversation failure: answer normally,
+                # while clearly distinguishing general knowledge from PDF evidence.
+                response = answer_chat(question, history, memories, document_search_attempted=True)
 
     elapsed = (time.perf_counter() - started) * 1000
-    caption = (f"End-to-end latency: {elapsed:.0f} ms | Cache: {cache_kind or 'miss'} | "
+    caption = (f"End-to-end latency: {elapsed:.0f} ms | Cache: {cache_kind} | "
                f"Visual route: {'yes' if visual_query else 'no'}")
     user_message = {"role": "user", "content": question}
     assistant_message = {"role": "assistant", "content": response + f"\n\n_{caption}_"}
