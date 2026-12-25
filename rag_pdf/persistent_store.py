@@ -124,6 +124,7 @@ class PersistentStore:
 
     def last_user_question(self, user_id: str, conversation_id: str | None = None,
                            exclude_text: str | None = None) -> str | None:
+        """Return the latest actual question/request, skipping greetings and introductions."""
         with self._connect() as db:
             params = [user_id]
             sql = """SELECT m.content FROM messages m JOIN conversations c
@@ -135,9 +136,21 @@ class PersistentStore:
             if exclude_text is not None:
                 sql += " AND m.content<>?"
                 params.append(exclude_text)
-            sql += " ORDER BY m.rowid DESC LIMIT 1"
-            row = db.execute(sql, params).fetchone()
-        return row[0] if row else None
+            sql += " ORDER BY m.rowid DESC LIMIT 100"
+            rows = db.execute(sql, params).fetchall()
+
+        question_starts = re.compile(
+            r"^(what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|did|"
+            r"explain|describe|compare|summarize|calculate|solve|tell me|show me|give me|"
+            r"write|help me|list|define)\\b", re.I
+        )
+        for (content,) in rows:
+            normalized = content.strip()
+            if not normalized:
+                continue
+            if "?" in normalized or question_starts.search(normalized):
+                return normalized
+        return None
 
     def save_memory(self, user_id: str, key: str, value: str):
         if not key.strip() or not value.strip():
