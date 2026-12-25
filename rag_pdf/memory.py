@@ -71,7 +71,7 @@ def extract_profile_facts(message: str) -> dict[str, str]:
     if education_match:
         facts["education"] = education_match.group(1).strip()
 
-    explicit_memory = re.match(r"^\\s*(?:please\\s+)?remember(?:\\s+that)?\\s+(.+)$", message, re.I)
+    explicit_memory = re.match(r"^\s*(?:please\s+)?remember(?:\s+that)?\s+(.+)$", message, re.I)
     if explicit_memory:
         remembered = explicit_memory.group(1).strip().strip(" .,!?:;")
         if remembered:
