@@ -12,9 +12,9 @@ from rag_pdf.response_cache import ResponseCache
 
 SUPPORTED_TYPES = ["pdf", "docx", "doc", "txt", "md", "png", "jpg", "jpeg", "tif", "tiff"]
 
-st.set_page_config(page_title="Document RAG Chatbot", page_icon="📚", layout="wide")
-st.title("Document RAG Chatbot")
-st.caption("Ask questions grounded in your PDFs, Word documents, text files, and images.")
+st.set_page_config(page_title="AI ASSISTANT", page_icon="🤖", layout="wide")
+st.title("AI ASSISTANT")
+st.caption("Your AI assistant for questions about uploaded documents.")
 
 
 @st.cache_resource
@@ -105,6 +105,10 @@ with st.sidebar:
                     file_path.unlink()
         st.success(f"Knowledge base reset. Removed {deleted} indexed chunks.")
         st.rerun()
+
+if not st.session_state.messages:
+    with st.chat_message("assistant"):
+        st.markdown("I am an AI assistant. How can I help you?")
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
