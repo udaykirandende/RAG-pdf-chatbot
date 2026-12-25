@@ -57,8 +57,10 @@ class HybridRetriever:
         return len(ids)
 
     def reset(self) -> int:
-        count = self.collection.count()
-        self.collection.delete(where={})
+        ids = self.collection.get(include=[])["ids"]
+        count = len(ids)
+        if ids:
+            self.collection.delete(ids=ids)
         self._rebuild_lexical_index()
         return count
 
