@@ -97,6 +97,7 @@ with st.sidebar:
         st.session_state.authenticated_user_id = None
         st.session_state.pop("current_conversation_id", None)
         st.session_state.pop("messages", None)
+        st.session_state.visual_messages = {}
         st.rerun()
 
     st.divider()
@@ -106,6 +107,7 @@ with st.sidebar:
     if st.button("＋ New conversation", use_container_width=True):
         st.session_state.current_conversation_id = store.create_conversation(user_id)
         st.session_state.messages = []
+        st.session_state.visual_messages = {}
         st.rerun()
     if conversations:
         selected_id = st.selectbox(
@@ -119,10 +121,12 @@ with st.sidebar:
         if selected_id != st.session_state.current_conversation_id:
             st.session_state.current_conversation_id = selected_id
             st.session_state.messages = store.load_messages(user_id, selected_id)
+            st.session_state.visual_messages = {}
             st.rerun()
     if st.button("Clear current conversation"):
         store.clear_conversation(user_id, st.session_state.current_conversation_id)
         st.session_state.messages = []
+        st.session_state.visual_messages = {}
         st.rerun()
 
     st.divider()
@@ -240,6 +244,7 @@ if question and question.strip():
     history = recent_history(st.session_state.messages, settings.chat_history_turns)
     started = time.perf_counter()
     visual_query = False
+    visual_images = []
     cache_kind = "bypass"
     response = ""
 
