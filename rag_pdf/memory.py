@@ -129,9 +129,9 @@ DOCUMENT_SPECIFIC_PATTERN = re.compile(
 def is_document_specific(question: str) -> bool:
     if DOCUMENT_SPECIFIC_PATTERN.search(question):
         return True
-    mentions_document = re.search(r"\\b(pdf|document|file|notes)\\b", question, re.I)
+    mentions_document = re.search(r"\b(pdf|document|file|notes)\b", question, re.I)
     asks_about_document = re.search(
-        r"\\b(from|in|according|based|say|extract|summari[sz]e|explain|find|locate)\\b",
+        r"\b(from|in|according|based|say|extract|summari[sz]e|explain|find|locate)\b",
         question, re.I
     )
     return bool(mentions_document and asks_about_document)
