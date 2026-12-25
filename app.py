@@ -42,7 +42,8 @@ with st.sidebar:
                 staged.write_bytes(upload.getvalue())
                 chunks = ingest_document(
                     staged, settings.chunk_size, settings.chunk_overlap,
-                    settings.ocr_mode, settings.ocr_min_chars, settings.trocr_model
+                    settings.ocr_mode, settings.ocr_min_chars, settings.trocr_model,
+                    source_name=filename
                 )
                 if not chunks:
                     raise ValueError("No readable text was extracted from this file.")
