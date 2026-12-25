@@ -18,6 +18,8 @@ A document-grounded AI assistant with a **FastAPI backend**, ChromaDB, Sentence 
 - Per-account conversation history and follow-up context
 - SQLite exact-query and high-threshold semantic response cache scoped to conversation, evidence, and model
 - Conditional visual-query routing: relevant PDF page images are sent to a vision-capable Groq model only when the query appears to require visual evidence
+- Microphone recording with Groq Whisper speech-to-text; transcribed questions use the same chat/RAG pipeline
+- Relevant PDF page images are displayed in the assistant chat response for visual questions
 - Source labels with document names, page references, and DOCX section headings
 
 ## Backend architecture
@@ -153,9 +155,13 @@ Then set `OCR_MODE=trocr` and restart the app. The TrOCR model downloads on firs
 
 Tesseract is primarily intended for printed text, not handwriting.
 
+## Microphone input
+
+Use **Ask by voice** below the chat history to record a question, then select **Transcribe recording**. Review the transcript and select **Send voice question**; it is processed through the same memory, retrieval, visual-analysis, and response-cache flow as typed questions. Typed chat remains available. Speech transcription uses Groq `whisper-large-v3-turbo` by default; override it with `GROQ_TRANSCRIPTION_MODEL` if needed. Audio is sent to the configured Groq transcription endpoint and is not stored as a conversation attachment.
+
 ## Conditional visual analysis
 
-The app first retrieves text evidence. If the question is classified as visual, it renders only the retrieved PDF pages (up to `VISUAL_MAX_PAGES`) and sends those page images together with retrieved text to `GROQ_VISION_MODEL`. Normal text questions use `GROQ_MODEL` and do not send page images.
+The app first retrieves text evidence. If the question is classified as visual, it renders only the retrieved PDF pages (up to `VISUAL_MAX_PAGES`) and sends those page images together with retrieved text to `GROQ_VISION_MODEL`. The relevant rendered pages are also displayed beneath the assistant's response in the active Streamlit session. Normal text questions use `GROQ_MODEL` and do not send page images.
 
 Default vision model setting:
 
