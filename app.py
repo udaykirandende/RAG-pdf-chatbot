@@ -9,12 +9,13 @@ from rag_pdf.generation import answer_question
 from rag_pdf.visual import requires_visual_evidence, load_visual_evidence
 from rag_pdf.memory import build_contextual_query, recent_history
 from rag_pdf.response_cache import ResponseCache
+from rag_pdf.persistent_store import PersistentStore
 
 SUPPORTED_TYPES = ["pdf", "docx", "doc", "txt", "md", "png", "jpg", "jpeg", "tif", "tiff"]
 
 st.set_page_config(page_title="AI ASSISTANT", page_icon="🤖", layout="wide")
 st.title("AI ASSISTANT")
-st.caption("Your AI assistant for questions about uploaded documents.")
+st.caption("Your document-grounded AI assistant.")
 
 
 @st.cache_resource
@@ -28,20 +29,105 @@ def get_response_cache():
                          settings.semantic_cache_threshold)
 
 
+@st.cache_resource
+def get_persistent_store():
+    return PersistentStore(settings.user_database)
+
+
+store = get_persistent_store()
+
+# Authentication: the stable UUID user_id is stored in SQLite, not inferred from
+# a browser session. Users sign in again after returning on another day/device.
+if "authenticated_user_id" not in st.session_state:
+    st.session_state.authenticated_user_id = None
+
+if not st.session_state.authenticated_user_id:
+    st.info("Sign in to continue your saved conversations, or create an account.")
+    sign_in, create_account = st.tabs(["Sign in", "Create account"])
+    with sign_in:
+        with st.form("sign_in_form"):
+            login_email = st.text_input("Email address", key="login_email")
+            login_password = st.text_input("Password", type="password", key="login_password")
+            submitted = st.form_submit_button("Sign in", type="primary")
+        if submitted:
+            user_id = store.authenticate(login_email, login_password)
+            if user_id:
+                st.session_state.authenticated_user_id = user_id
+                st.session_state.current_conversation_id = store.latest_or_create_conversation(user_id)
+                st.session_state.messages = store.load_messages(user_id, st.session_state.current_conversation_id)
+                st.rerun()
+            else:
+                st.error("Email or password is incorrect.")
+    with create_account:
+        with st.form("create_account_form"):
+            new_email = st.text_input("Email address", key="new_email")
+            new_password = st.text_input("Password (minimum 10 characters)", type="password", key="new_password")
+            confirm_password = st.text_input("Confirm password", type="password")
+            submitted = st.form_submit_button("Create account", type="primary")
+        if submitted:
+            if new_password != confirm_password:
+                st.error("The passwords do not match.")
+            else:
+                user_id, error = store.register(new_email, new_password)
+                if error:
+                    st.error(error)
+                else:
+                    st.session_state.authenticated_user_id = user_id
+                    st.session_state.current_conversation_id = store.create_conversation(user_id)
+                    st.session_state.messages = []
+                    st.success("Account created.")
+                    st.rerun()
+    st.stop()
+
+user_id = st.session_state.authenticated_user_id
+if "current_conversation_id" not in st.session_state:
+    st.session_state.current_conversation_id = store.latest_or_create_conversation(user_id)
+    st.session_state.messages = store.load_messages(user_id, st.session_state.current_conversation_id)
+
 retriever = get_retriever()
 response_cache = get_response_cache()
-if "messages" not in st.session_state:
-    st.session_state.messages = []
 
 with st.sidebar:
+    st.subheader("Account")
+    st.caption("Signed in. Your conversations are saved to this account.")
+    if st.button("Sign out"):
+        st.session_state.authenticated_user_id = None
+        st.session_state.pop("current_conversation_id", None)
+        st.session_state.pop("messages", None)
+        st.rerun()
+
+    st.divider()
+    st.subheader("Conversations")
+    conversations = store.list_conversations(user_id)
+    labels = {row[0]: f"{row[1]} · {row[2]}" for row in conversations}
+    if st.button("＋ New conversation", use_container_width=True):
+        st.session_state.current_conversation_id = store.create_conversation(user_id)
+        st.session_state.messages = []
+        st.rerun()
+    if conversations:
+        selected_id = st.selectbox(
+            "Saved conversations",
+            options=[row[0] for row in conversations],
+            index=next((i for i, row in enumerate(conversations)
+                        if row[0] == st.session_state.current_conversation_id), 0),
+            format_func=lambda value: labels.get(value, "Conversation"),
+            label_visibility="collapsed",
+        )
+        if selected_id != st.session_state.current_conversation_id:
+            st.session_state.current_conversation_id = selected_id
+            st.session_state.messages = store.load_messages(user_id, selected_id)
+            st.rerun()
+    if st.button("Clear current conversation"):
+        store.clear_conversation(user_id, st.session_state.current_conversation_id)
+        st.session_state.messages = []
+        st.rerun()
+
+    st.divider()
     st.subheader("Knowledge base")
     st.caption(f"Cosine similarity threshold: {settings.similarity_threshold:.2f}")
     st.caption(f"OCR mode: {settings.ocr_mode}")
     st.caption("Visual analysis runs only when a query needs visual evidence.")
-    st.caption(f"Conversational memory: last {settings.chat_history_turns} turns (this session)")
-    if st.button("Clear chat history"):
-        st.session_state.messages = []
-        st.rerun()
+    st.caption(f"Memory: persistent account history; last {settings.chat_history_turns} turns used as context")
 
     uploads = st.file_uploader("Upload documents", type=SUPPORTED_TYPES, accept_multiple_files=True)
     if st.button("Index uploaded documents", type="primary", disabled=not uploads):
@@ -109,13 +195,14 @@ with st.sidebar:
 if not st.session_state.messages:
     with st.chat_message("assistant"):
         st.markdown("I am an AI assistant. How can I help you?")
-
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+else:
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
 
 question = st.chat_input("Ask a question or follow up on the previous answer...")
 if question and question.strip():
+    conversation_id = st.session_state.current_conversation_id
     history = recent_history(st.session_state.messages, settings.chat_history_turns)
     retrieval_query = build_contextual_query(question, history)
     started = time.perf_counter()
@@ -129,7 +216,7 @@ if question and question.strip():
         evidence_ids = [item["id"] for item in results]
         evidence_ids.extend("visual:" + str(item["source"]) + ":" + str(item["page"]) for item in visual_images)
         model_name = settings.groq_vision_model if visual_images else settings.groq_model
-        scope = response_cache.scope_key(evidence_ids, history, model_name)
+        scope = response_cache.scope_key(evidence_ids, history, model_name, user_id)
         query_vector = retriever.encoder.encode(
             [retrieval_query], normalize_embeddings=True
         )[0].tolist()
@@ -152,8 +239,9 @@ if question and question.strip():
     elapsed = (time.perf_counter() - started) * 1000
     caption = (f"End-to-end latency: {elapsed:.0f} ms | Cache: {cache_kind or 'miss'} | "
                f"Visual route: {'yes' if visual_query else 'no'}")
-    st.session_state.messages.append({"role": "user", "content": question})
-    st.session_state.messages.append({
-        "role": "assistant", "content": response + f"\n\n_{caption}_"
-    })
+    user_message = {"role": "user", "content": question}
+    assistant_message = {"role": "assistant", "content": response + f"\n\n_{caption}_"}
+    store.add_message(user_id, conversation_id, "user", question)
+    store.add_message(user_id, conversation_id, "assistant", assistant_message["content"])
+    st.session_state.messages.extend([user_message, assistant_message])
     st.rerun()
