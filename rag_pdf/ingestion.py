@@ -178,7 +178,8 @@ def ingest_pdf(path: str | Path, chunk_size: int = 900, overlap: int = 150,
 
 def ingest_document(path: str | Path, chunk_size: int = 900, overlap: int = 150,
                     ocr_mode: str = "auto", min_native_chars: int = 40,
-                    handwriting_model: str = "microsoft/trocr-base-handwritten") -> list[TextChunk]:
+                    handwriting_model: str = "microsoft/trocr-base-handwritten",
+                    source_name: str | None = None) -> list[TextChunk]:
     """Ingest PDF, DOCX, TXT, MD, PNG, JPG, or legacy DOC documents."""
     source_path = Path(path)
     suffix = source_path.suffix.lower()
@@ -206,4 +207,4 @@ def ingest_document(path: str | Path, chunk_size: int = 900, overlap: int = 150,
             pages = extract_pdf_pages(converted, ocr_mode, min_native_chars, handwriting_model)
     else:
         raise ValueError(f"Unsupported file type: {suffix}")
-    return split_pages(pages, source_path.name, chunk_size, overlap)
+    return split_pages(pages, source_name or source_path.name, chunk_size, overlap)
