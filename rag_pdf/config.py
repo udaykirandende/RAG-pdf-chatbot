@@ -27,7 +27,7 @@ class Settings:
     response_cache_db: str = os.getenv("RESPONSE_CACHE_DB", "storage/response_cache.sqlite3")
     response_cache_ttl: int = int(os.getenv("RESPONSE_CACHE_TTL_SECONDS", "86400"))
     semantic_cache_threshold: float = float(os.getenv("SEMANTIC_CACHE_THRESHOLD", "0.97"))
-    chat_history_turns: int = int(os.getenv("CHAT_HISTORY_TURNS", "4"))
+    chat_history_turns: int = int(os.getenv("CHAT_HISTORY_TURNS", "8"))
 
     def __post_init__(self):
         if self.chunk_size < 1 or not 0 <= self.chunk_overlap < self.chunk_size:
