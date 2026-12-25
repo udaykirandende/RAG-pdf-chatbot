@@ -1,44 +1,64 @@
-# RAG PDF Chatbot
+# Document RAG Chatbot
 
-A document-grounded question-answering application built with Streamlit, ChromaDB, Sentence Transformers, BM25 hybrid retrieval, and Groq. Upload PDFs, index their text, retrieve evidence, and generate answers with deterministic source references.
+A document-grounded question-answering application built with Streamlit, ChromaDB, Sentence Transformers, BM25 hybrid retrieval, and Groq. It supports PDF, DOCX, TXT, Markdown, common image files, and optional legacy DOC conversion.
 
 ## Features
 
-- Native PDF text extraction with page metadata and configurable chunking
-- Automatic OCR fallback for scanned pages using Tesseract
-- Experimental handwritten-line recognition using Microsoft's TrOCR handwritten model
-- Local vector search using ChromaDB and Sentence Transformers
+- PDF native text extraction with page-aware chunking
+- Scanned PDF and image OCR using Tesseract
+- Experimental handwritten-line OCR using TrOCR
+- DOCX paragraph, heading, and table extraction
+- TXT and Markdown ingestion
+- Optional legacy DOC conversion through LibreOffice
 - Hybrid dense + BM25 retrieval with reciprocal-rank fusion
-- Configurable cosine-similarity threshold to reject weak evidence
-- Document inventory, individual document deletion, replacement, and full knowledge-base reset
-- Evidence-first Groq answer generation with application-generated source lists
-- Offline evaluation: Precision@K, Recall@K, MRR, nDCG@K, citation metrics, token F1, evidence support ratio, and latency percentiles
+- Configurable cosine-similarity threshold and evidence-grounded generation
+- Document inventory, replacement, deletion, and full reset
+- Conditional visual-query routing: relevant PDF page images are sent to a vision-capable Groq model only when the query appears to require visual evidence
+- Source labels with document names, page references, and DOCX section headings
 
 ## Architecture
 
-`PDF → native extraction / OCR → page-aware chunking → embeddings + Chroma → dense + BM25 retrieval → cosine threshold → grounded generation + source list`
+Text question:
+`document → extraction/OCR → chunking → embeddings + Chroma → dense + BM25 → threshold → text LLM`
 
-## Quick start (Windows PowerShell)
+Visual question:
+`query intent detection → text retrieval → relevant source-page rendering → vision LLM + retrieved text → grounded answer`
 
-Use Python 3.11 or 3.12 for the broadest compatibility with the ML dependencies.
+Visual routing is heuristic and intentionally conservative. It detects explicit visual terms (for example, circuit, graph, diagram, plot, waveform, Bode, and root locus) and common references to shown/drawn objects. It may miss implicit visual questions or route some text questions visually. Inspect the displayed Visual route indicator.
+
+## Windows setup
+
+Use Python 3.11 or 3.12 for broad ML-library compatibility.
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Add your `GROQ_API_KEY` to `.env` to enable answer generation. The embedding model downloads on first use.
+Add your Groq API key to `.env`. The embedding model downloads on first use. Do not overwrite an existing `.env` containing your key when updating the project.
 
-Install the Tesseract OCR application separately and ensure `tesseract.exe` is on PATH. The Python `pytesseract` package is only a wrapper; it does not install the OCR executable.
+Install the Tesseract desktop application separately and add its installation folder to PATH. The Python `pytesseract` package is only a wrapper.
 
-Run the app:
+Run:
 
 ```powershell
-streamlit run app.py
+python -m streamlit run app.py
 ```
+
+## Supported formats
+
+| Format | Processing |
+|---|---|
+| PDF | Native text extraction; Tesseract fallback for low-text scanned pages |
+| DOCX | Paragraphs, heading sections, and tables via python-docx |
+| DOC | Optional conversion to PDF using LibreOffice |
+| TXT / MD | UTF-8 text extraction |
+| PNG / JPG / JPEG / TIF / TIFF | OCR text extraction; image can also be supplied to vision for visual queries |
+
+DOCX embedded pictures are not currently extracted as separate visual assets. Legacy DOC requires LibreOffice with `soffice` available on PATH.
 
 ## OCR modes
 
@@ -46,55 +66,61 @@ Set `OCR_MODE` in `.env`:
 
 | Mode | Behavior |
 |---|---|
-| `auto` | Use embedded text when available; if a page has fewer than `OCR_MIN_CHARS`, render it and run Tesseract. |
-| `off` | Extract embedded PDF text only. |
-| `tesseract` | Force Tesseract OCR on every page (printed text). |
-| `trocr` | Force experimental TrOCR handwritten-line recognition on every page. |
+| `auto` | Use embedded PDF text; use Tesseract if a page has fewer than `OCR_MIN_CHARS` characters |
+| `off` | Extract embedded PDF text only |
+| `tesseract` | Force Tesseract on every PDF page |
+| `trocr` | Force experimental TrOCR handwritten-line recognition |
 
-### Optional handwriting dependencies
-
-TrOCR is a large transformer model and requires a first-time model download. Install the optional packages in the active virtual environment:
+For handwriting mode, install optional dependencies:
 
 ```powershell
-pip install torch transformers
+python -m pip install torch transformers
 ```
 
-Then set `OCR_MODE=trocr` in `.env` and restart Streamlit. The model is CPU-capable but can be slow and memory-intensive. This implementation uses a simple horizontal line-segmentation heuristic before recognition. Handwriting quality, page layout, ruled lines, skew, and image quality affect accuracy. Review extracted text before relying on it; this is not guaranteed transcription.
+Then set `OCR_MODE=trocr` and restart the app. The TrOCR model downloads on first use and is CPU-capable but can be slow. The current line segmentation is heuristic; cursive writing, formulas, ruled pages, skew, tables, and complex layouts may be transcribed incorrectly. Review extracted text before relying on it.
 
-For scanned printed documents, use `OCR_MODE=auto` and install the Tesseract desktop application. Native-text PDFs do not need OCR.
+Tesseract is primarily intended for printed text, not handwriting.
+
+## Conditional visual analysis
+
+The app first retrieves text evidence. If the question is classified as visual, it renders only the retrieved PDF pages (up to `VISUAL_MAX_PAGES`) and sends those page images together with retrieved text to `GROQ_VISION_MODEL`. Normal text questions use `GROQ_MODEL` and do not send page images.
+
+Default vision model setting:
+
+`GROQ_VISION_MODEL=meta-llama/llama-4-scout-17b-16e-instruct`
+
+Model availability and image-input support depend on the provider account and can change. If Groq reports that the model is unavailable or does not accept images, choose a currently supported vision model in the Groq console and update this setting. Vision calls increase latency and token/image cost. Only PDF and standalone image uploads currently provide visual assets; DOCX pictures are not yet extracted.
+
+The visual intent detector is keyword/phrase based, not a semantic classifier. Review the Visual route indicator and rephrase with terms such as “diagram”, “circuit”, “graph”, “plot”, or “shown” if needed.
 
 ## Retrieval threshold
 
-`SIMILARITY_THRESHOLD` is a cosine-similarity floor in the range 0–1. Chroma returns cosine distance, so the application converts it using `similarity = 1 - distance`. A candidate must meet the configured floor to be sent to generation. Raising the threshold is stricter and can increase false abstentions; lowering it can admit weaker evidence. Tune it on a labeled validation set rather than assuming 0.25 is universally optimal.
-
-The hybrid retriever fuses dense and BM25 ranks with reciprocal-rank fusion. The threshold is applied to candidates that have a dense similarity score; BM25-only candidates cannot bypass the threshold.
+`SIMILARITY_THRESHOLD` is a cosine-similarity floor from 0 to 1. Chroma cosine distance is converted using `similarity = 1 - distance`. Raising the threshold is stricter and may increase abstentions; lowering it can admit weaker evidence. Tune it on a labeled validation set. BM25-only candidates cannot bypass the dense similarity floor.
 
 ## Document management
 
-- Re-uploading a PDF with the same filename replaces its indexed chunks after successful extraction.
-- Use the sidebar's **Delete** action to remove one document and its vectors.
-- Use **Reset knowledge base** to clear all indexed vectors and uploaded PDFs. The reset requires an explicit confirmation checkbox.
-- The Chroma index and uploaded files are stored under `storage/`.
+- Re-uploading a file with the same filename replaces its indexed chunks after successful extraction.
+- Delete removes one document's chunks and stored upload.
+- Reset clears all indexed chunks and stored user uploads after confirmation.
+- Chroma and uploaded files are stored under `storage/`.
 
-## Evaluation
-
-Run:
+## Tests and evaluation
 
 ```powershell
-pytest -q
+python -m pytest -q
 python -m rag_pdf.evaluation --dataset data/evaluation_sample.json --k 5
 ```
 
-The default sample is a small metric fixture, not a production benchmark. Build a labeled question/evidence set for meaningful retrieval evaluation. Citation metrics ignore rows where both predicted and gold citations are empty so missing citations cannot inflate scores. Citation normalization handles non-breaking spaces.
+The sample evaluation file is a metric fixture, not a production benchmark. Build a labeled dataset for meaningful retrieval and answer-quality evaluation.
 
-## Limitations
+## Known limitations
 
-- TrOCR handwriting recognition is experimental; complex page layouts, tables, cursive writing, and poor scans may be transcribed incorrectly.
-- Tesseract is intended primarily for printed text, not handwriting.
-- OCR adds ingestion time and requires local model/system dependencies.
-- Similarity thresholds trade off retrieval precision and recall and require validation-set tuning.
-- Source lists identify the retrieved evidence supplied to the model; they do not prove every generated claim is supported. Human evaluation is still required.
-- Token F1 measures lexical overlap, not semantic correctness.
+- OCR and TrOCR output are not guaranteed accurate; equations and handwriting require manual review.
+- The visual route heuristic can miss implicit visual questions.
+- Vision analysis is currently limited to PDF pages and standalone image uploads; DOCX embedded images are not extracted.
+- DOCX citations use section headings; Word pagination is not reconstructed.
+- The model-generated explanation is not proof of diagram correctness. Validate important circuit, graph, and equation interpretations.
+- Source lists identify supplied evidence; they do not prove every generated claim is supported.
 
 ## Project structure
 
@@ -106,6 +132,7 @@ The default sample is a small metric fixture, not a production benchmark. Build 
 │   ├── ingestion.py
 │   ├── retrieval.py
 │   ├── generation.py
+│   ├── visual.py
 │   └── evaluation.py
 ├── tests/
 ├── data/evaluation_sample.json
