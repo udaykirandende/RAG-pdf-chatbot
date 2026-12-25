@@ -19,9 +19,9 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, Field
 
 from rag_pdf.config import settings
-from rag_pdf.generation import answer_question
+from rag_pdf.generation import answer_question, answer_chat
 from rag_pdf.ingestion import ingest_document
-from rag_pdf.memory import build_contextual_query, recent_history
+from rag_pdf.memory import (build_contextual_query, recent_history, is_memory_question,\n                            is_greeting, extract_profile_facts, format_memory_answer,\n                            is_document_specific)
 from rag_pdf.persistent_store import PersistentStore
 from rag_pdf.response_cache import ResponseCache
 from rag_pdf.retrieval import HybridRetriever
@@ -198,48 +198,72 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
     conversation_id = payload.conversation_id or store.latest_or_create_conversation(user_id)
     messages = _owned_messages(user_id, conversation_id)
     history = recent_history(messages, settings.chat_history_turns)
-    retrieval_query = build_contextual_query(question, history)
-    retriever = _retriever(user_id)
-    cache = _cache(user_id)
-    visual_query = requires_visual_evidence(retrieval_query)
     started = time.perf_counter()
+    cache_kind = "bypass"
+    visual_images = []
+    results = []
+    visual_query = False
 
     try:
-        results = retriever.search(retrieval_query, settings.retrieval_k)
-        user_uploads = _user_root(user_id) / "uploads"
-        visual_images = (
-            load_visual_evidence(results, user_uploads, settings.visual_max_pages)
-            if visual_query and results else []
-        )
-        evidence_ids = [item["id"] for item in results]
-        evidence_ids.extend(
-            "visual:" + str(item["source"]) + ":" + str(item["page"])
-            for item in visual_images
-        )
-        model_name = settings.groq_vision_model if visual_images else settings.groq_model
-        scope = cache.scope_key(evidence_ids, history, model_name, user_id)
-        query_vector = retriever.encoder.encode(
-            [retrieval_query], normalize_embeddings=True
-        )[0].tolist()
-        response, cache_kind = cache.get(retrieval_query, scope, query_vector)
+        profile_facts = extract_profile_facts(question)
+        for memory_key, memory_value in profile_facts.items():
+            store.save_memory(user_id, memory_key, memory_value)
+        memories = store.get_memories(user_id)
 
-        if response is None:
+        if is_memory_question(question):
+            previous_question = store.last_user_question(user_id, conversation_id)
+            recalled = store.search_messages(user_id, question, limit=5)
+            response = format_memory_answer(question, memories, previous_question, recalled)
+        elif profile_facts:
+            name = profile_facts.get("name")
+            response = (
+                f"Nice to meet you, {name}. I'll remember your name for future conversations."
+                if name else "Thanks for introducing yourself. I'll use the details you've shared in this conversation."
+            )
+        elif is_greeting(question):
+            response = answer_chat(question, history, memories)
+        else:
+            retrieval_query = build_contextual_query(question, history)
+            visual_query = requires_visual_evidence(retrieval_query)
+            retriever = _retriever(user_id)
+            cache = _cache(user_id)
+            results = retriever.search(retrieval_query, settings.retrieval_k)
+            user_uploads = _user_root(user_id) / "uploads"
+            visual_images = (
+                load_visual_evidence(results, user_uploads, settings.visual_max_pages)
+                if visual_query and results else []
+            )
+
             if results or visual_images:
-                response = answer_question(question, results, visual_images, history)
-            else:
-                response = (
-                    "No evidence met the configured similarity threshold. "
-                    "Try rephrasing the question or checking your indexed documents."
+                evidence_ids = [item["id"] for item in results]
+                evidence_ids.extend(
+                    "visual:" + str(item["source"]) + ":" + str(item["page"])
+                    for item in visual_images
                 )
-            cache.put(retrieval_query, scope, query_vector, response)
+                model_name = settings.groq_vision_model if visual_images else settings.groq_model
+                scope = cache.scope_key(evidence_ids, history, model_name, user_id)
+                query_vector = retriever.encoder.encode(
+                    [retrieval_query], normalize_embeddings=True
+                )[0].tolist()
+                response, cache_kind = cache.get(retrieval_query, scope, query_vector)
+                if response is None:
+                    response = answer_question(question, results, visual_images, history)
+                    cache.put(retrieval_query, scope, query_vector, response)
+            elif is_document_specific(question):
+                response = (
+                    "I couldn't find a sufficiently relevant passage in the indexed documents. "
+                    "Check that the correct file is uploaded and indexed, or try the document's exact terminology."
+                )
+            else:
+                response = answer_chat(question, history, memories, document_search_attempted=True)
+
     except Exception:
-        # Keep internal provider errors and paths in server logs, not API responses.
-        logger.exception("RAG request failed for user %s", user_id)
-        raise HTTPException(status_code=502, detail="RAG processing failed. Check server logs.")
+        logger.exception("Chat request failed for user %s", user_id)
+        raise HTTPException(status_code=502, detail="Assistant processing failed. Check server logs.")
 
     elapsed_ms = round((time.perf_counter() - started) * 1000)
     response += (
-        f"\n\n_End-to-end latency: {elapsed_ms} ms | Cache: {cache_kind or 'miss'} | "
+        f"\n\n_End-to-end latency: {elapsed_ms} ms | Cache: {cache_kind} | "
         f"Visual route: {'yes' if visual_query else 'no'}_"
     )
     store.add_message(user_id, conversation_id, "user", question)
@@ -248,12 +272,10 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
         "conversation_id": conversation_id,
         "answer": response,
         "latency_ms": elapsed_ms,
-        "cache": cache_kind or "miss",
+        "cache": cache_kind,
         "visual_route": bool(visual_images),
-        "sources": [
-            item.get("metadata", {}).get("source")
-            for item in results
-        ],
+        "sources": [item.get("metadata", {}).get("source") for item in results],
+        "memory_used": is_memory_question(question) or bool(profile_facts),
     }
 
 
