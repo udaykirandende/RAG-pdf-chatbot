@@ -16,9 +16,98 @@ from rag_pdf.speech import transcribe_audio
 
 SUPPORTED_TYPES = ["pdf", "docx", "doc", "txt", "md", "png", "jpg", "jpeg", "tif", "tiff"]
 
-st.set_page_config(page_title="AI ASSISTANT", page_icon="🤖", layout="wide")
-st.title("AI ASSISTANT")
-st.caption("Your document-grounded AI assistant.")
+st.set_page_config(page_title="UdayKiran AI", page_icon="🤖", layout="wide")
+
+if "ui_theme" not in st.session_state:
+    st.session_state.ui_theme = "Dark"
+
+theme = st.session_state.ui_theme
+dark_mode = theme == "Dark"
+page_bg = "#212121" if dark_mode else "#ffffff"
+panel_bg = "#2f2f2f" if dark_mode else "#f7f7f8"
+text_color = "#ececec" if dark_mode else "#202123"
+muted_color = "#a1a1aa" if dark_mode else "#6b7280"
+border_color = "#454545" if dark_mode else "#e5e7eb"
+user_bubble = "#303030" if dark_mode else "#f4f4f4"
+
+st.markdown(f"""
+<style>
+:root {{
+  color-scheme: {"dark" if dark_mode else "light"};
+}}
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
+  background: {page_bg};
+  color: {text_color};
+}}
+[data-testid="stHeader"] {{ background: transparent; }}
+[data-testid="stMainBlockContainer"] {{
+  max-width: 920px;
+  padding-top: 1.5rem;
+  padding-bottom: 12rem;
+}}
+[data-testid="stSidebar"] {{
+  background: {panel_bg};
+  border-right: 1px solid {border_color};
+}}
+[data-testid="stSidebar"] * {{ color: {text_color}; }}
+[data-testid="stMarkdownContainer"], [data-testid="stChatMessage"] {{
+  color: {text_color};
+}}
+[data-testid="stChatMessage"] {{
+  border: 0;
+  padding: 1.15rem 1.1rem;
+  border-radius: 16px;
+  margin-bottom: .55rem;
+}}
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {{
+  background: {user_bubble};
+}}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] {{
+  line-height: 1.7;
+}}
+[data-testid="stTextInput"] input {{
+  background: {page_bg};
+  color: {text_color};
+  border: 0;
+  box-shadow: none;
+}}
+[data-testid="stTextInput"] input:focus {{
+  border: 0;
+  box-shadow: none;
+}}
+.st-key-chat_composer {{
+  position: fixed;
+  z-index: 999;
+  bottom: 1rem;
+  left: max(1rem, calc((100vw - 920px) / 2));
+  width: min(920px, calc(100vw - 2rem));
+  background: {panel_bg};
+  border: 1px solid {border_color};
+  border-radius: 24px;
+  padding: .65rem .85rem .45rem;
+  box-shadow: 0 8px 32px rgba(0,0,0,.16);
+}}
+.st-key-chat_composer [data-testid="stTextInput"] > div > div {{
+  background: transparent;
+  border: 0;
+}}
+.st-key-chat_composer [data-testid="stAudioInput"] {{
+  min-width: 0;
+}}
+.st-key-chat_composer button {{
+  border-radius: 999px;
+}}
+[data-testid="stCaption"] {{ color: {muted_color}; }}
+@media (max-width: 900px) {{
+  [data-testid="stMainBlockContainer"] {{ padding-left: 1rem; padding-right: 1rem; }}
+  .st-key-chat_composer {{
+    left: .6rem;
+    width: calc(100vw - 1.2rem);
+    bottom: .5rem;
+  }}
+}}
+</style>
+""", unsafe_allow_html=True)
 
 
 @st.cache_resource
@@ -91,6 +180,20 @@ retriever = get_retriever()
 response_cache = get_response_cache()
 
 with st.sidebar:
+    st.markdown("### UdayKiran AI")
+    st.caption("Document-grounded assistant")
+    selected_theme = st.radio(
+        "Appearance", ["Dark", "Light"],
+        index=0 if st.session_state.ui_theme == "Dark" else 1,
+        horizontal=True,
+        label_visibility="collapsed",
+        key="appearance_selector",
+    )
+    if selected_theme != st.session_state.ui_theme:
+        st.session_state.ui_theme = selected_theme
+        st.rerun()
+
+    st.divider()
     st.subheader("Account")
     st.caption("Signed in. Your conversations are saved to this account.")
     if st.button("Sign out"):
@@ -219,24 +322,32 @@ else:
             for visual_item in st.session_state.visual_messages.get(message_index, []):
                 st.image(visual_item["image"], caption=f"{visual_item['source']} · page {visual_item['page']}", use_container_width=True)
 
-# Unified message composer: type or record, then submit once.
+# ChatGPT-style fixed composer: type or record, then submit once.
 question = ""
-with st.container(border=True):
-    st.caption("Message")
-    typed_question = st.text_input(
-        "Type your question",
-        placeholder="Ask a question or follow up...",
-        label_visibility="collapsed",
-        key="chat_message_input",
-    )
-    audio_value = st.audio_input("Record a voice question", sample_rate=16000)
-    send_message = st.button(
-        "Send",
-        type="primary",
-        use_container_width=True,
-        key="send_chat_message",
-        disabled=not (typed_question.strip() or audio_value),
-    )
+with st.container(key="chat_composer"):
+    input_col, voice_col, send_col = st.columns([6, 2, 1], vertical_alignment="center")
+    with input_col:
+        typed_question = st.text_input(
+            "Message",
+            placeholder="Message UdayKiran AI...",
+            label_visibility="collapsed",
+            key="chat_message_input",
+        )
+    with voice_col:
+        audio_value = st.audio_input(
+            "Voice",
+            sample_rate=16000,
+            label_visibility="collapsed",
+        )
+    with send_col:
+        send_message = st.button(
+            "↑",
+            type="primary",
+            use_container_width=True,
+            key="send_chat_message",
+            disabled=not (typed_question.strip() or audio_value),
+            help="Send message",
+        )
 
 if send_message:
     if audio_value and typed_question.strip():
