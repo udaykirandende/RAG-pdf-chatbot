@@ -80,6 +80,12 @@ def format_memory_answer(question: str, memories: dict[str, str],
 
     if "name" in q:
         name = memories.get("name")
+        if not name:
+            for item in recalled_messages:
+                if item.get("role") == "user":
+                    name = extract_profile_facts(item.get("content", "")).get("name")
+                    if name:
+                        break
         return f"Your name is **{name}**." if name else "You haven't told me your name in this conversation history yet."
 
     if memories or recalled_messages:
