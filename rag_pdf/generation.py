@@ -7,6 +7,15 @@ say so. Do not use outside knowledge or invent source labels or page numbers. Fo
 questions, inspect supplied page images and combine them with retrieved text. State uncertainty
 when handwriting, symbols, or diagram connections are unclear."""
 
+CHAT_SYSTEM_PROMPT = """You are a helpful, clear, conversational AI assistant.
+Use the saved user memories and conversation history when relevant. Remember details the user
+shares about themselves in this conversation; do not claim to remember facts that are not in
+the supplied memory or history. For greetings, respond naturally. When the user introduces
+themselves, acknowledge the introduction and use their name if it is available. For ordinary
+questions, answer helpfully using your general knowledge. If the user explicitly asks what an
+uploaded document says, do not invent document content; explain that document retrieval did
+not find supporting evidence. Never claim that every question must be answered from a PDF."""
+
 
 def _source_list(evidence: list[dict]) -> str:
     labels = []
@@ -18,6 +27,35 @@ def _source_list(evidence: list[dict]) -> str:
         if label not in labels:
             labels.append(label)
     return "\n".join(f"- {label}" for label in labels)
+
+
+def answer_chat(question: str, conversation_history: list[dict] | None = None,
+                user_memories: dict[str, str] | None = None,
+                document_search_attempted: bool = False) -> str:
+    """Generate normal conversational answers without requiring PDF evidence."""
+    if not settings.groq_api_key:
+        raise RuntimeError("Set GROQ_API_KEY in .env to enable answer generation.")
+    from groq import Groq
+
+    memories = user_memories or {}
+    memory_text = "\n".join(f"- {key}: {value}" for key, value in memories.items()) or "No saved profile facts yet."
+    history = (conversation_history or [])[-16:]
+    messages = [{"role": "system", "content": CHAT_SYSTEM_PROMPT}]
+    messages.append({"role": "system", "content": f"Saved user memory:\n{memory_text}"})
+    for item in history:
+        role = item.get("role")
+        content = str(item.get("content", ""))
+        if role in {"user", "assistant"} and content:
+            messages.append({"role": role, "content": content[-6000:]})
+    prefix = ""
+    if document_search_attempted:
+        prefix = ("I couldn't find a sufficiently relevant passage in the currently indexed documents. "
+                  "The following is a general answer, not a claim about your uploaded PDFs.\n\n")
+    messages.append({"role": "user", "content": question})
+    response = Groq(api_key=settings.groq_api_key).chat.completions.create(
+        model=settings.groq_model, temperature=0.2, messages=messages
+    )
+    return prefix + (response.choices[0].message.content or "").strip()
 
 
 def answer_question(question: str, evidence: list[dict],
@@ -40,7 +78,7 @@ def answer_question(question: str, evidence: list[dict],
     if conversation_history:
         history_text = "\n".join(
             str(item.get("role", "user")).title() + ": " + str(item.get("content", ""))
-            for item in conversation_history
+            for item in conversation_history[-16:]
         )
     user_content = [{"type": "text", "text": (
         (f"Recent conversation (for resolving references only):\n{history_text}\n\n" if history_text else "") +
@@ -55,18 +93,11 @@ def answer_question(question: str, evidence: list[dict],
             item["image"].save(buffer, format="JPEG", quality=85)
             encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
             user_content.append({"type": "text", "text": f"Visual evidence: {item['source']}, page {item['page']}."})
-            user_content.append({
-                "type": "image_url",
-                "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}
-            })
+            user_content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}})
 
     response = Groq(api_key=settings.groq_api_key).chat.completions.create(
-        model=model,
-        temperature=0,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_content}
-        ],
+        model=model, temperature=0,
+        messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_content}],
     )
     answer = response.choices[0].message.content or ""
     sources = _source_list(evidence)
