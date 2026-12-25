@@ -21,7 +21,9 @@ from pydantic import BaseModel, EmailStr, Field
 from rag_pdf.config import settings
 from rag_pdf.generation import answer_question, answer_chat
 from rag_pdf.ingestion import ingest_document
-from rag_pdf.memory import (build_contextual_query, recent_history, is_memory_question,\n                            is_greeting, extract_profile_facts, format_memory_answer,\n                            is_document_specific)
+from rag_pdf.memory import (build_contextual_query, recent_history, is_memory_question,
+                            is_greeting, extract_profile_facts, format_memory_answer,
+                            is_document_specific)
 from rag_pdf.persistent_store import PersistentStore
 from rag_pdf.response_cache import ResponseCache
 from rag_pdf.retrieval import HybridRetriever
