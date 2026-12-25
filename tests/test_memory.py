@@ -19,6 +19,7 @@ def test_name_introduction_is_extracted_and_saved(tmp_path):
 def test_memory_intent_bypasses_document_retrieval():
     assert is_memory_question("What was my last question?")
     assert is_memory_question("What is my name?")
+    assert is_memory_question("Who am I?")
     assert is_greeting("Hello")
     assert not is_greeting("Hello, can you explain RAG?")
     assert is_document_specific("According to the uploaded PDF, what is the answer?")
@@ -51,3 +52,15 @@ def test_explicit_remember_instruction_is_persistable():
     key, value = next(iter(facts.items()))
     assert key.startswith("note_")
     assert value == "I prefer concise answers"
+
+
+def test_who_am_i_returns_saved_profile_instead_of_document_fallback():
+    answer = format_memory_answer(
+        "Who am I?",
+        {"name": "Uday", "role": "student", "location": "Hyderabad"},
+        None,
+        [],
+    )
+    assert "Uday" in answer
+    assert "Student: student" in answer
+    assert "Location: Hyderabad" in answer
