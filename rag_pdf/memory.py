@@ -93,9 +93,9 @@ def format_memory_answer(question: str, memories: dict[str, str],
     return "I don't have any saved personal details or matching earlier messages yet. Tell me what you'd like me to remember."
 
 DOCUMENT_SPECIFIC_PATTERN = re.compile(
-    r"\b(according to (the )?(pdf|document|file|notes)|from (the )?(uploaded )?(pdf|document|file|notes)|"
-    r"in (the )?(pdf|document|file|notes)|based on (the )?(pdf|document|file)|"
-    r"what does (the )?(pdf|document|file) say)\b", re.I
+    r"\b(according to (the )?(uploaded )?(pdf|document|file|notes)|from (the )?(uploaded )?(pdf|document|file|notes)|"
+    r"in (the )?(uploaded )?(pdf|document|file|notes)|based on (the )?(uploaded )?(pdf|document|file)|"
+    r"what does (the )?(uploaded )?(pdf|document|file) say|what is (this|that|the) (pdf|document|file) about)\b", re.I
 )
 
 
