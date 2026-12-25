@@ -6,8 +6,8 @@ from rag_pdf.persistent_store import PersistentStore
 
 
 def test_name_introduction_is_extracted_and_saved(tmp_path):
-    facts = extract_profile_facts("Hi, my name is Uday Kiran.")
-    assert facts == {"name": "Uday Kiran"}
+    facts = extract_profile_facts("Hi, my name is Uday Kiran and I am a student from Hyderabad.")
+    assert facts == {"name": "Uday Kiran", "role": "student", "location": "Hyderabad"}
     store = PersistentStore(str(tmp_path / "memory.sqlite3"))
     user_id, error = store.register("person@example.com", "a-long-test-password")
     assert error is None
