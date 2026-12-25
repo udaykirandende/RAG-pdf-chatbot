@@ -28,10 +28,10 @@ class ResponseCache:
         return sqlite3.connect(self.path, timeout=10)
 
     @staticmethod
-    def scope_key(evidence_ids: list[str], context: list[dict], model: str) -> str:
+    def scope_key(evidence_ids: list[str], context: list[dict], model: str, user_id: str = "") -> str:
         data = {"evidence": sorted(evidence_ids),
                 "context": [(m.get("role"), m.get("content")) for m in context],
-                "model": model}
+                "model": model, "user_id": user_id}
         return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
     @staticmethod
