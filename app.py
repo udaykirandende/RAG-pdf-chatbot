@@ -324,8 +324,10 @@ else:
 
 # ChatGPT-style fixed composer: type or record, then submit once.
 question = ""
+if "voice_input_generation" not in st.session_state:
+    st.session_state.voice_input_generation = 0
 with st.container(key="chat_composer"):
-    input_col, voice_col, send_col = st.columns([6, 2, 1], vertical_alignment="center")
+    input_col, voice_col, send_col = st.columns([7, 1.5, 1], vertical_alignment="center")
     with input_col:
         typed_question = st.text_input(
             "Message",
@@ -338,6 +340,7 @@ with st.container(key="chat_composer"):
             "Voice",
             sample_rate=16000,
             label_visibility="collapsed",
+            key=f"voice_input_{st.session_state.voice_input_generation}",
         )
     with send_col:
         send_message = st.button(
@@ -360,6 +363,9 @@ if send_message:
                     audio_value.name or "recording.wav",
                     audio_value.type or "audio/wav",
                 )
+            # Recreate the recorder after submission so the composer returns to
+            # its idle microphone state instead of retaining the previous clip.
+            st.session_state.voice_input_generation += 1
             if not question:
                 st.warning("No speech was detected. Please record again.")
         except Exception as exc:
@@ -439,4 +445,6 @@ if question and question.strip():
     store.add_message(user_id, conversation_id, "user", question)
     store.add_message(user_id, conversation_id, "assistant", assistant_message["content"])
     st.session_state.messages.extend([user_message, assistant_message])
+    st.session_state.chat_message_input = ""
+    st.session_state.voice_input_generation += 1
     st.rerun()
