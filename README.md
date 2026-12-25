@@ -13,6 +13,8 @@ A document-grounded question-answering application built with Streamlit, ChromaD
 - Hybrid dense + BM25 retrieval with reciprocal-rank fusion
 - Configurable cosine-similarity threshold and evidence-grounded generation
 - Document inventory, replacement, deletion, and full reset
+- Session-scoped conversational memory for follow-up questions
+- SQLite exact-query and high-threshold semantic response cache scoped to conversation, evidence, and model
 - Conditional visual-query routing: relevant PDF page images are sent to a vision-capable Groq model only when the query appears to require visual evidence
 - Source labels with document names, page references, and DOCX section headings
 
@@ -96,6 +98,12 @@ The visual intent detector is keyword/phrase based, not a semantic classifier. R
 ## Retrieval threshold
 
 `SIMILARITY_THRESHOLD` is a cosine-similarity floor from 0 to 1. Chroma cosine distance is converted using `similarity = 1 - distance`. Raising the threshold is stricter and may increase abstentions; lowering it can admit weaker evidence. Tune it on a labeled validation set. BM25-only candidates cannot bypass the dense similarity floor.
+
+## Conversational memory and response cache
+
+Chat history is kept in the active Streamlit session only. The latest `CHAT_HISTORY_TURNS` turns help resolve short follow-up questions and provide context to answer generation. Use **Clear chat history** to reset the conversation; this does not delete indexed documents.
+
+Responses are cached in SQLite at `RESPONSE_CACHE_DB`. Exact normalized questions are checked first, followed by semantic matching using the existing embedding model. Semantic hits require `SEMANTIC_CACHE_THRESHOLD` (default `0.97`) and an identical cache scope: retrieved chunk IDs, recent conversation context, and model. This avoids reusing answers across changed evidence or unrelated conversations. Entries expire after `RESPONSE_CACHE_TTL_SECONDS` (default 24 hours). The cache database is local under `storage/` and should not be committed. A cache hit still performs retrieval and query embedding; it avoids the LLM generation call, not the entire RAG pipeline.
 
 ## Document management
 
