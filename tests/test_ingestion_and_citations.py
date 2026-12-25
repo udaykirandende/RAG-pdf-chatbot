@@ -56,3 +56,26 @@ def test_docx_section_chunking_preserves_heading():
         "notes.docx", chunk_size=100, overlap=10,
     )
     assert chunks[0].section == "Introduction"
+
+from docx import Document
+from rag_pdf.ingestion import ingest_document
+
+
+def test_txt_ingestion_keeps_original_source_name(tmp_path):
+    source = tmp_path / ".staging_notes.txt"
+    source.write_text("Retrieval augmented generation uses retrieved evidence.", encoding="utf-8")
+    chunks = ingest_document(source, source_name="notes.txt")
+    assert chunks
+    assert all(chunk.source == "notes.txt" for chunk in chunks)
+
+
+def test_docx_ingestion_extracts_heading_and_body(tmp_path):
+    path = tmp_path / "lecture.docx"
+    document = Document()
+    document.add_heading("Root Locus", level=1)
+    document.add_paragraph("Root locus describes closed-loop pole movement.")
+    document.save(path)
+    chunks = ingest_document(path)
+    assert chunks
+    assert chunks[0].section == "Root Locus"
+    assert "closed-loop pole movement" in chunks[0].text
