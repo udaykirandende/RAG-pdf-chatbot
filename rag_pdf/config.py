@@ -9,6 +9,9 @@ load_dotenv()
 class Settings:
     groq_api_key: str = os.getenv("GROQ_API_KEY", "")
     groq_model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    groq_vision_model: str = os.getenv(
+        "GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct"
+    )
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
     chunk_size: int = int(os.getenv("CHUNK_SIZE", "900"))
     chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "150"))
@@ -19,6 +22,7 @@ class Settings:
     ocr_mode: str = os.getenv("OCR_MODE", "auto").strip().lower()
     ocr_min_chars: int = int(os.getenv("OCR_MIN_CHARS", "40"))
     trocr_model: str = os.getenv("TROCR_MODEL", "microsoft/trocr-base-handwritten")
+    visual_max_pages: int = int(os.getenv("VISUAL_MAX_PAGES", "3"))
 
     def __post_init__(self):
         if self.chunk_size < 1 or not 0 <= self.chunk_overlap < self.chunk_size:
@@ -29,6 +33,8 @@ class Settings:
             raise ValueError("SIMILARITY_THRESHOLD must be between 0 and 1")
         if self.ocr_mode not in {"auto", "off", "tesseract", "trocr"}:
             raise ValueError("OCR_MODE must be auto, off, tesseract, or trocr")
+        if self.visual_max_pages < 1:
+            raise ValueError("VISUAL_MAX_PAGES must be at least 1")
 
 
 settings = Settings()
