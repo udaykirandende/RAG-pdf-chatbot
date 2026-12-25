@@ -29,9 +29,14 @@ class FakeCollection:
         }
 
 
+class FakeVector(list):
+    def tolist(self):
+        return list(self)
+
+
 class FakeEncoder:
     def encode(self, *args, **kwargs):
-        return [[0.1, 0.2, 0.3]]
+        return FakeVector([[0.1, 0.2, 0.3]])
 
 
 class FakeBM25:
