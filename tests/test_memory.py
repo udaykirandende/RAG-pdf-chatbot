@@ -22,6 +22,7 @@ def test_memory_intent_bypasses_document_retrieval():
     assert is_greeting("Hello")
     assert not is_greeting("Hello, can you explain RAG?")
     assert is_document_specific("According to the uploaded PDF, what is the answer?")
+    assert is_document_specific("Explain this topic from CS IMP short.pdf.")
 
 
 def test_last_question_is_recalled_from_persistent_conversation(tmp_path):
