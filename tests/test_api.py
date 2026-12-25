@@ -42,3 +42,33 @@ def test_expired_or_invalid_token_is_rejected():
     with pytest.raises(HTTPException) as exc:
         api.current_user("not-a-valid-jwt")
     assert exc.value.status_code == 401
+
+
+
+def test_chat_greeting_and_name_introduction_do_not_call_document_retrieval(isolated_store, monkeypatch):
+    user_id, error = isolated_store.register("chat@example.com", "a-long-test-password")
+    assert error is None
+    monkeypatch.setattr(api, "_retriever", lambda user: (_ for _ in ()).throw(AssertionError("retrieval should not run")))
+
+    greeting = api.chat(api.ChatRequest(question="Hello"), user_id)
+    assert "Hello!" in greeting["answer"]
+
+    intro = api.chat(api.ChatRequest(question="My name is Uday Kiran."), user_id)
+    assert "Uday Kiran" in intro["answer"]
+    assert isolated_store.get_memories(user_id)["name"] == "Uday Kiran"
+
+
+def test_chat_recalls_last_question_without_pdf_retrieval(isolated_store, monkeypatch):
+    user_id, error = isolated_store.register("recall@example.com", "a-long-test-password")
+    assert error is None
+    conversation_id = isolated_store.create_conversation(user_id)
+    isolated_store.add_message(user_id, conversation_id, "user", "Explain hybrid retrieval.")
+    isolated_store.add_message(user_id, conversation_id, "assistant", "It combines dense and lexical search.")
+    monkeypatch.setattr(api, "_retriever", lambda user: (_ for _ in ()).throw(AssertionError("retrieval should not run")))
+
+    result = api.chat(
+        api.ChatRequest(question="What was my last question?", conversation_id=conversation_id),
+        user_id,
+    )
+    assert "Explain hybrid retrieval." in result["answer"]
+    assert result["memory_used"] is True
