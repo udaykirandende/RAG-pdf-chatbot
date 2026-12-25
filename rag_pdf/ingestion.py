@@ -117,7 +117,7 @@ def _extract_docx(path: Path) -> list[dict]:
             continue
         if paragraph.style and paragraph.style.name.lower().startswith("heading"):
             if body:
-                sections.append({"page": len(sections) + 1, "text": "\n".join(body), "section": current_heading})
+                sections.append({"page": 1, "text": "\n".join(body), "section": current_heading})
                 body = []
             current_heading = text
         else:
@@ -128,7 +128,7 @@ def _extract_docx(path: Path) -> list[dict]:
             if any(cells):
                 body.append(" | ".join(cells))
     if body:
-        sections.append({"page": len(sections) + 1, "text": "\n".join(body), "section": current_heading})
+        sections.append({"page": 1, "text": "\n".join(body), "section": current_heading})
     return sections
 
 
