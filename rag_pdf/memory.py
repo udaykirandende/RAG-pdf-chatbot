@@ -89,3 +89,13 @@ def format_memory_answer(question: str, memories: dict[str, str],
             lines.extend(f"- {item['content'][:350]}" for item in recalled_messages[:5])
         return "Here is what I can recall from your saved account memory:\n" + "\n".join(lines)
     return "I don't have any saved personal details or matching earlier messages yet. Tell me what you'd like me to remember."
+
+DOCUMENT_SPECIFIC_PATTERN = re.compile(
+    r"\\b(according to (the )?(pdf|document|file|notes)|from (the )?(uploaded )?(pdf|document|file|notes)|"
+    r"in (the )?(pdf|document|file|notes)|based on (the )?(pdf|document|file)|"
+    r"what does (the )?(pdf|document|file) say)\\b", re.I
+)
+
+
+def is_document_specific(question: str) -> bool:
+    return bool(DOCUMENT_SPECIFIC_PATTERN.search(question))
