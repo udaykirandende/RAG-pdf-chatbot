@@ -158,6 +158,11 @@ def me(user_id: str = Depends(current_user)):
     return {"user_id": user_id}
 
 
+@app.get("/memory")
+def get_memory(user_id: str = Depends(current_user)):
+    return {"user_id": user_id, "memories": store.get_memories(user_id)}
+
+
 @app.get("/conversations")
 def list_conversations(user_id: str = Depends(current_user)):
     rows = store.list_conversations(user_id)
