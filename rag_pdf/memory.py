@@ -3,6 +3,7 @@
 Memory intent is handled before document retrieval so questions about the user's
 previous messages are never rejected by a PDF similarity threshold.
 """
+import hashlib
 import re
 
 FOLLOW_UP_PATTERN = re.compile(
@@ -70,6 +71,13 @@ def extract_profile_facts(message: str) -> dict[str, str]:
     if education_match:
         facts["education"] = education_match.group(1).strip()
 
+    explicit_memory = re.match(r"^\\s*(?:please\\s+)?remember(?:\\s+that)?\\s+(.+)$", message, re.I)
+    if explicit_memory:
+        remembered = explicit_memory.group(1).strip().strip(" .,!?:;")
+        if remembered:
+            key = "note_" + hashlib.sha1(remembered.casefold().encode("utf-8")).hexdigest()[:12]
+            facts[key] = remembered[:500]
+
     return facts
 
 
@@ -112,7 +120,10 @@ def format_memory_answer(question: str, memories: dict[str, str],
     if memories or recalled_messages:
         lines = []
         if memories:
-            lines.extend(f"- **{key.replace('_', ' ').title()}:** {value}" for key, value in memories.items())
+            lines.extend(
+                f"- **{'Remembered detail' if key.startswith('note_') else key.replace('_', ' ').title()}:** {value}"
+                for key, value in memories.items()
+            )
         if recalled_messages:
             lines.append("\nRelevant things from your earlier messages:")
             lines.extend(f"- {item['content'][:350]}" for item in recalled_messages[:5])
