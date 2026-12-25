@@ -50,21 +50,21 @@ def extract_profile_facts(message: str) -> dict[str, str]:
                 facts["name"] = candidate
                 break
     role_match = re.search(
-        r"\\bI am (?:a|an) (student|fresher|graduate|developer|engineer|analyst|"
-        r"software engineer|AI engineer|data analyst|data scientist)\\b", message, re.I
+        r"\bI am (?:a|an) (student|fresher|graduate|developer|engineer|analyst|"
+        r"software engineer|AI engineer|data analyst|data scientist)\b", message, re.I
     )
     if role_match:
         facts["role"] = role_match.group(1).lower()
 
     location_match = re.search(
-        r"\\b(?:I am from|I live in|I am based in|from)\\s+"
-        r"([A-Z][A-Za-z]+(?:\\s+[A-Z][A-Za-z]+){0,2})\\b", message
+        r"\b(?:I am from|I live in|I am based in|from)\s+"
+        r"([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,2})\b", message
     )
     if location_match:
         facts["location"] = location_match.group(1).strip()
 
     education_match = re.search(
-        r"\\bI (?:completed|graduated with|am pursuing|am studying)\\s+"
+        r"\bI (?:completed|graduated with|am pursuing|am studying)\s+"
         r"([^,.!?;]{2,80})", message, re.I
     )
     if education_match:
