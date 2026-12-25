@@ -266,7 +266,7 @@ if question and question.strip():
             else:
                 # No document match is not a conversation failure: answer normally,
                 # while clearly distinguishing general knowledge from PDF evidence.
-                response = answer_chat(question, history, memories, document_search_attempted=True)
+                response = answer_chat(question, history, memories)
 
     elapsed = (time.perf_counter() - started) * 1000
     caption = (f"End-to-end latency: {elapsed:.0f} ms | Cache: {cache_kind} | "
