@@ -219,26 +219,43 @@ else:
             for visual_item in st.session_state.visual_messages.get(message_index, []):
                 st.image(visual_item["image"], caption=f"{visual_item['source']} · page {visual_item['page']}", use_container_width=True)
 
-# Browser microphone capture is optional; typed chat remains available.
-audio_value = st.audio_input("Ask by voice", sample_rate=16000)
-if audio_value and st.button("Transcribe recording", key="transcribe_recording"):
-    try:
-        with st.spinner("Transcribing your recording..."):
-            transcript = transcribe_audio(audio_value.getvalue(), audio_value.name or "recording.wav",
-                                          audio_value.type or "audio/wav")
-        if transcript:
-            st.session_state.pending_voice_question = transcript
-            st.rerun()
-        else:
-            st.warning("No speech was detected. Try recording again.")
-    except Exception as exc:
-        st.error(f"Speech transcription failed: {exc}")
+# Unified message composer: type or record, then submit once.
+question = ""
+with st.container(border=True):
+    st.caption("Message")
+    typed_question = st.text_input(
+        "Type your question",
+        placeholder="Ask a question or follow up...",
+        label_visibility="collapsed",
+        key="chat_message_input",
+    )
+    audio_value = st.audio_input("Record a voice question", sample_rate=16000)
+    send_message = st.button(
+        "Send",
+        type="primary",
+        use_container_width=True,
+        key="send_chat_message",
+        disabled=not (typed_question.strip() or audio_value),
+    )
 
-question = st.chat_input("Ask a question or follow up on the previous answer...")
-if st.session_state.get("pending_voice_question"):
-    st.info(f"Voice transcript: {st.session_state.pending_voice_question}")
-    if st.button("Send voice question", type="primary", key="send_voice_question"):
-        question = st.session_state.pop("pending_voice_question")
+if send_message:
+    if audio_value and typed_question.strip():
+        st.warning("Please send either a typed message or a voice recording, not both.")
+    elif audio_value:
+        try:
+            with st.spinner("Transcribing and sending your recording..."):
+                question = transcribe_audio(
+                    audio_value.getvalue(),
+                    audio_value.name or "recording.wav",
+                    audio_value.type or "audio/wav",
+                )
+            if not question:
+                st.warning("No speech was detected. Please record again.")
+        except Exception as exc:
+            st.error(f"Speech transcription failed: {exc}")
+            question = ""
+    else:
+        question = typed_question.strip()
 if question and question.strip():
     conversation_id = st.session_state.current_conversation_id
     history = recent_history(st.session_state.messages, settings.chat_history_turns)
