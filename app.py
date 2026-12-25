@@ -12,6 +12,7 @@ from rag_pdf.memory import (build_contextual_query, recent_history, is_memory_qu
                             is_document_specific)
 from rag_pdf.response_cache import ResponseCache
 from rag_pdf.persistent_store import PersistentStore
+from rag_pdf.speech import transcribe_audio
 
 SUPPORTED_TYPES = ["pdf", "docx", "doc", "txt", "md", "png", "jpg", "jpeg", "tif", "tiff"]
 
@@ -201,15 +202,39 @@ with st.sidebar:
         st.success(f"Knowledge base reset. Removed {deleted} indexed chunks.")
         st.rerun()
 
+if "visual_messages" not in st.session_state:
+    st.session_state.visual_messages = {}
+
 if not st.session_state.messages:
     with st.chat_message("assistant"):
         st.markdown("I am an AI assistant. How can I help you?")
 else:
-    for message in st.session_state.messages:
+    for message_index, message in enumerate(st.session_state.messages):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+            for visual_item in st.session_state.visual_messages.get(message_index, []):
+                st.image(visual_item["image"], caption=f"{visual_item['source']} · page {visual_item['page']}", use_container_width=True)
+
+# Browser microphone capture is optional; typed chat remains available.
+audio_value = st.audio_input("Ask by voice", sample_rate=16000)
+if audio_value and st.button("Transcribe recording", key="transcribe_recording"):
+    try:
+        with st.spinner("Transcribing your recording..."):
+            transcript = transcribe_audio(audio_value.getvalue(), audio_value.name or "recording.wav",
+                                          audio_value.type or "audio/wav")
+        if transcript:
+            st.session_state.pending_voice_question = transcript
+            st.rerun()
+        else:
+            st.warning("No speech was detected. Try recording again.")
+    except Exception as exc:
+        st.error(f"Speech transcription failed: {exc}")
 
 question = st.chat_input("Ask a question or follow up on the previous answer...")
+if st.session_state.get("pending_voice_question"):
+    st.info(f"Voice transcript: {st.session_state.pending_voice_question}")
+    if st.button("Send voice question", type="primary", key="send_voice_question"):
+        question = st.session_state.pop("pending_voice_question")
 if question and question.strip():
     conversation_id = st.session_state.current_conversation_id
     history = recent_history(st.session_state.messages, settings.chat_history_turns)
@@ -276,6 +301,8 @@ if question and question.strip():
                f"Visual route: {'yes' if visual_query else 'no'}")
     user_message = {"role": "user", "content": question}
     assistant_message = {"role": "assistant", "content": response + f"\n\n_{caption}_"}
+    if visual_images:
+        st.session_state.visual_messages[len(st.session_state.messages) + 1] = visual_images
     store.add_message(user_id, conversation_id, "user", question)
     store.add_message(user_id, conversation_id, "assistant", assistant_message["content"])
     st.session_state.messages.extend([user_message, assistant_message])
