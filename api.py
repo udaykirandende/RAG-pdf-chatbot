@@ -267,7 +267,7 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
                     "Check that the correct file is uploaded and indexed, or try the document's exact terminology."
                 )
             else:
-                response = answer_chat(question, history, memories, document_search_attempted=True)
+                response = answer_chat(question, history, memories)
 
     except Exception:
         logger.exception("Chat request failed for user %s", user_id)
