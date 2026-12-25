@@ -4,6 +4,10 @@ A document-grounded AI assistant with a **FastAPI backend**, ChromaDB, Sentence 
 
 ## Features
 
+- Unified chat composer supports typed questions or microphone recordings in the same input area. Stop the recording, then press **Send** once; transcription runs automatically on submission (there is no separate transcribe step).
+- Whisper transcription defaults to English (`GROQ_TRANSCRIPTION_LANGUAGE=en`). Set it to `te` for Telugu or leave it blank for automatic language detection.
+
+
 - PDF native text extraction with page-aware chunking
 - Scanned PDF and image OCR using Tesseract
 - Experimental handwritten-line OCR using TrOCR
