@@ -5,6 +5,7 @@ Run locally with:
 """
 from __future__ import annotations
 
+import logging
 import os
 import time
 import uuid
@@ -37,6 +38,8 @@ SUPPORTED_TYPES = {".pdf", ".docx", ".doc", ".txt", ".md", ".png", ".jpg", ".jpe
 
 if not JWT_SECRET or len(JWT_SECRET) < 32:
     raise RuntimeError("Set JWT_SECRET_KEY to a random secret of at least 32 characters.")
+
+logger = logging.getLogger("ai_assistant.api")
 
 app = FastAPI(
     title="AI Assistant API",
@@ -168,8 +171,7 @@ def list_conversations(user_id: str = Depends(current_user)):
 def create_conversation(
     payload: ConversationCreate, user_id: str = Depends(current_user)
 ):
-    conversation_id = store.create_conversation(user_id)
-    # Set a custom title using the existing first-message title behavior only when needed.
+    conversation_id = store.create_conversation(user_id, payload.title)
     return {"conversation_id": conversation_id, "title": payload.title}
 
 
@@ -231,7 +233,8 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
                 )
             cache.put(retrieval_query, scope, query_vector, response)
     except Exception:
-        # Do not return provider credentials, filesystem paths, or stack traces to clients.
+        # Keep internal provider errors and paths in server logs, not API responses.
+        logger.exception("RAG request failed for user %s", user_id)
         raise HTTPException(status_code=502, detail="RAG processing failed. Check server logs.")
 
     elapsed_ms = round((time.perf_counter() - started) * 1000)
@@ -283,9 +286,10 @@ def upload_document(
         if not chunks:
             raise ValueError("No readable text was extracted from this file.")
         count = _retriever(user_id).add_chunks(chunks)
-    except Exception as exc:
+    except Exception:
         destination.unlink(missing_ok=True)
-        raise HTTPException(status_code=422, detail=f"Document ingestion failed: {exc}")
+        logger.exception("Document ingestion failed for user %s", user_id)
+        raise HTTPException(status_code=422, detail="Document ingestion failed. Check server logs.")
     return {
         "document_id": safe_source,
         "filename": original_name,
