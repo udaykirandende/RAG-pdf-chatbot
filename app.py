@@ -129,7 +129,14 @@ with st.sidebar:
     st.caption(f"Cosine similarity threshold: {settings.similarity_threshold:.2f}")
     st.caption(f"OCR mode: {settings.ocr_mode}")
     st.caption("Visual analysis runs only when a query needs visual evidence.")
-    st.caption(f"Memory: persistent account history; last {settings.chat_history_turns} turns used as context")
+    st.caption(f"Memory: persistent account history; last {settings.chat_history_turns} turns used as model context")
+    saved_memories = store.get_memories(user_id)
+    with st.expander("Saved profile memory"):
+        if saved_memories:
+            for memory_key, memory_value in saved_memories.items():
+                st.write(f"**{memory_key.replace('_', ' ').title()}:** {memory_value}")
+        else:
+            st.caption("No profile facts saved yet. Introduce yourself to create your first memory.")
 
     uploads = st.file_uploader("Upload documents", type=SUPPORTED_TYPES, accept_multiple_files=True)
     if st.button("Index uploaded documents", type="primary", disabled=not uploads):
