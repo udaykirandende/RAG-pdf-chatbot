@@ -155,7 +155,8 @@ class PersistentStore:
         return {key: value for key, value in rows}
 
     def search_messages(self, user_id: str, query: str, limit: int = 5) -> list[dict]:
-        tokens = [token for token in dict.fromkeys(re.findall(r"[a-zA-Z0-9]{3,}", query.casefold()))\n                  if token not in {"what", "when", "where", "which", "have", "your", "you", "are", "the", "and", "for", "from", "about", "with", "that", "this", "tell", "did", "was", "were", "how", "who", "me", "my"}]
+        tokens = [token for token in dict.fromkeys(re.findall(r"[a-zA-Z0-9]{3,}", query.casefold()))
+                  if token not in {"what", "when", "where", "which", "have", "your", "you", "are", "the", "and", "for", "from", "about", "with", "that", "this", "tell", "did", "was", "were", "how", "who", "me", "my"}]
         if not tokens:
             return []
         with self._connect() as db:
