@@ -363,11 +363,10 @@ if send_message:
                     audio_value.name or "recording.wav",
                     audio_value.type or "audio/wav",
                 )
-            # Recreate the recorder after submission so the composer returns to
-            # its idle microphone state instead of retaining the previous clip.
-            st.session_state.voice_input_generation += 1
             if not question:
                 st.warning("No speech was detected. Please record again.")
+                st.session_state.voice_input_generation += 1
+                st.rerun()
         except Exception as exc:
             st.error(f"Speech transcription failed: {exc}")
             question = ""
