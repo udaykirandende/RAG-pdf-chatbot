@@ -15,6 +15,8 @@ MEMORY_PATTERNS = [
     re.compile(r"\bwhat\s+did\s+i\s+(ask|say|tell you)\b", re.I),
     re.compile(r"\bwhat\s+was\s+my\s+(last|previous)\b", re.I),
     re.compile(r"\bwhat\s+is\s+my\s+name\b", re.I),
+    re.compile(r"\bwho\s+am\s+i\b", re.I),
+    re.compile(r"\b(tell me|describe)\s+(who\s+i\s+am|about myself)\b", re.I),
     re.compile(r"\bwhat\s+do\s+you\s+(know|remember)\s+about\s+me\b", re.I),
     re.compile(r"\bwhat\s+have\s+i\s+told\s+you\b", re.I),
     re.compile(r"\bsearch\s+(my\s+)?(memory|chat history|conversation history)\b", re.I),
@@ -107,7 +109,7 @@ def format_memory_answer(question: str, memories: dict[str, str],
             return f"Your last question in this conversation was: **{last_question}**"
         return "You haven't asked another question in this conversation yet."
 
-    if "name" in q:
+    if "name" in q and not re.search(r"\bwho\s+am\s+i\b", q):
         name = memories.get("name")
         if not name:
             for item in recalled_messages:
@@ -116,6 +118,27 @@ def format_memory_answer(question: str, memories: dict[str, str],
                     if name:
                         break
         return f"Your name is **{name}**." if name else "You haven't told me your name in this conversation history yet."
+
+    if re.search(r"\bwho\s+am\s+i\b|\b(tell me|describe)\s+(who\s+i\s+am|about myself)\b", q):
+        profile = dict(memories)
+        for item in recalled_messages:
+            if item.get("role") == "user":
+                for key, value in extract_profile_facts(item.get("content", "")).items():
+                    profile.setdefault(key, value)
+        if profile:
+            name = profile.get("name")
+            details = []
+            for key in ("role", "location", "education"):
+                if profile.get(key):
+                    details.append(f"{key.replace('_', ' ').title()}: {profile[key]}")
+            notes = [value for key, value in profile.items() if key.startswith("note_")]
+            identity = f"You are **{name}**" if name else "Here is what I know about you"
+            if details:
+                identity += ". " + "; ".join(details)
+            if notes:
+                identity += ". Remembered preferences/details: " + "; ".join(notes)
+            return identity + "."
+        return "I don't have enough saved profile information to identify you yet. Tell me your name or a few details, and I can save them."
 
     if memories or recalled_messages:
         lines = []
