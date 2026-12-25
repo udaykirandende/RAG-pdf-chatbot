@@ -1,0 +1,22 @@
+name: Validate assistant
+
+on:
+  push:
+    branches: [main, upgrade/ocr-document-management]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax-and-memory-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install lightweight test dependencies
+        run: python -m pip install --upgrade pip pytest
+      - name: Compile Python modules
+        run: python -m compileall -q api.py app.py rag_pdf tests
+      - name: Test persistent memory and account storage
+        run: python -m pytest -q tests/test_memory.py tests/test_persistent_store.py
