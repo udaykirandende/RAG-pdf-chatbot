@@ -142,7 +142,7 @@ class PersistentStore:
         question_starts = re.compile(
             r"^(what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|did|"
             r"explain|describe|compare|summarize|calculate|solve|tell me|show me|give me|"
-            r"write|help me|list|define)\\b", re.I
+            r"write|help me|list|define)\b", re.I
         )
         for (content,) in rows:
             normalized = content.strip()
