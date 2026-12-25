@@ -1,22 +1,91 @@
+"""Conversation and long-term profile memory helpers.
+
+Memory intent is handled before document retrieval so questions about the user's
+previous messages are never rejected by a PDF similarity threshold.
+"""
 import re
 
 FOLLOW_UP_PATTERN = re.compile(
-    r"\b(it|its|they|them|this|that|these|those|there|also|above|previous|same|why|how|what about|and then|explain more|elaborate)\b",
-    re.IGNORECASE,
+    r"\b(it|its|they|them|this|that|these|those|there|also|above|previous|same|"
+    r"why|how|what about|and then|explain more|elaborate)\b", re.IGNORECASE
 )
+MEMORY_PATTERNS = [
+    re.compile(r"\b(last|previous|earlier)\s+(question|thing|message)\b", re.I),
+    re.compile(r"\bwhat\s+did\s+i\s+(ask|say|tell you)\b", re.I),
+    re.compile(r"\bwhat\s+was\s+my\s+(last|previous)\b", re.I),
+    re.compile(r"\bwhat\s+is\s+my\s+name\b", re.I),
+    re.compile(r"\bwhat\s+do\s+you\s+(know|remember)\s+about\s+me\b", re.I),
+    re.compile(r"\bwhat\s+have\s+i\s+told\s+you\b", re.I),
+    re.compile(r"\bsearch\s+(my\s+)?(memory|chat history|conversation history)\b", re.I),
+]
+GREETING_PATTERN = re.compile(
+    r"^\s*(hi|hello|hey|good morning|good afternoon|good evening|howdy)[!. ,]*$",
+    re.I,
+)
+NAME_PATTERNS = [
+    re.compile(r"\bmy name is\s+([A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,3})", re.I),
+    re.compile(r"\bcall me\s+([A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,3})", re.I),
+    re.compile(r"\b(?:i am|i'm)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b"),
+]
+NAME_STOPWORDS = {"a", "an", "the", "student", "engineer", "developer", "learning", "working", "from", "currently"}
+
+
+def is_memory_question(question: str) -> bool:
+    return any(pattern.search(question) for pattern in MEMORY_PATTERNS)
+
+
+def is_greeting(question: str) -> bool:
+    return bool(GREETING_PATTERN.match(question.strip()))
+
+
+def extract_profile_facts(message: str) -> dict[str, str]:
+    facts = {}
+    for pattern in NAME_PATTERNS:
+        match = pattern.search(message)
+        if match:
+            candidate = " ".join(match.group(1).strip(" .,!?:;").split())
+            if candidate and candidate.split()[0].lower() not in NAME_STOPWORDS:
+                facts["name"] = candidate
+                break
+    return facts
 
 
 def build_contextual_query(question: str, messages: list[dict], max_turns: int = 4) -> str:
     question = question.strip()
-    if not question or not messages:
+    if not question or not messages or is_memory_question(question):
+        return question
+    if not FOLLOW_UP_PATTERN.search(question):
         return question
     previous = [m.get("content", "").strip() for m in messages
                 if m.get("role") == "user" and m.get("content", "").strip()]
-    if not previous or not FOLLOW_UP_PATTERN.search(question):
+    if not previous:
         return question
     context = " ".join(previous[-max_turns:])
     return f"{context}\nFollow-up question: {question}"
 
 
-def recent_history(messages: list[dict], max_turns: int = 4) -> list[dict]:
+def recent_history(messages: list[dict], max_turns: int = 8) -> list[dict]:
     return [dict(item) for item in messages[-max_turns * 2:]]
+
+
+def format_memory_answer(question: str, memories: dict[str, str],
+                         last_question: str | None, recalled_messages: list[dict]) -> str:
+    q = question.casefold()
+    if "last question" in q or "previous question" in q or "last thing" in q:
+        if last_question:
+            return f"Your last question in this conversation was: **{last_question}**"
+        return "You haven't asked another question in this conversation yet."
+
+    if "name" in q:
+        name = memories.get("name")
+        return f"Your name is **{name}**." if name else "You haven't told me your name in this conversation history yet."
+
+    if memories or recalled_messages:
+        lines = []
+        if memories:
+            lines.extend(f"- **{key.replace('_', ' ').title()}:** {value}" for key, value in memories.items())
+        if recalled_messages:
+            lines.append("\nRelevant things from your earlier messages:")
+            lines.extend(f"- {item['content'][:350]}" for item in recalled_messages[:5])
+        return "Here is what I can recall from your saved account memory:\n" + "\n".join(lines)
+    return "I don't have any saved personal details or matching earlier messages yet. Tell me what you'd like me to remember."
