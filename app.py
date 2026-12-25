@@ -219,7 +219,7 @@ if question and question.strip():
         memories = store.get_memories(user_id)
 
         if is_memory_question(question):
-            previous_question = store.last_user_question(user_id, conversation_id)
+            previous_question = (store.last_user_question(user_id, conversation_id)\n                               or store.last_user_question(user_id))
             recalled = store.search_messages(user_id, question, limit=5)
             response = format_memory_answer(question, memories, previous_question, recalled)
         elif profile_facts:
@@ -227,7 +227,9 @@ if question and question.strip():
             response = (f"Nice to meet you, **{name}**. I'll remember your name for future conversations."
                         if name else "Thanks for introducing yourself. I'll use the details you've shared in this conversation.")
         elif is_greeting(question):
-            response = answer_chat(question, history, memories)
+            saved_name = memories.get("name")
+            response = (f"Hello, {saved_name}! How can I help you today?"
+                        if saved_name else "Hello! How can I help you today?")
         else:
             retrieval_query = build_contextual_query(question, history)
             visual_query = requires_visual_evidence(retrieval_query)
