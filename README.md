@@ -1,6 +1,6 @@
 # AI ASSISTANT
 
-A document-grounded question-answering application built with Streamlit, ChromaDB, Sentence Transformers, BM25 hybrid retrieval, and Groq. It supports PDF, DOCX, TXT, Markdown, common image files, and optional legacy DOC conversion.
+A document-grounded AI assistant with a **FastAPI backend**, ChromaDB, Sentence Transformers, BM25 hybrid retrieval, and Groq. The legacy Streamlit interface remains available for local experimentation. The API supports authenticated users, isolated per-user document indexes, persistent conversations, and PDF, DOCX, TXT, Markdown, common image files, and optional legacy DOC ingestion.
 
 ## Features
 
@@ -19,6 +19,74 @@ A document-grounded question-answering application built with Streamlit, ChromaD
 - SQLite exact-query and high-threshold semantic response cache scoped to conversation, evidence, and model
 - Conditional visual-query routing: relevant PDF page images are sent to a vision-capable Groq model only when the query appears to require visual evidence
 - Source labels with document names, page references, and DOCX section headings
+
+## Backend architecture
+
+FastAPI is the backend entry point. It exposes authenticated REST endpoints for account registration/login, conversations, chat, and document upload/list/delete. The API uses bearer JWTs, salted scrypt password hashes, and ownership checks for conversation access. The RAG pipeline remains in Python rather than being duplicated in a Node.js service.
+
+Each API user receives a separate local Chroma persistence directory, upload directory, and response-cache database under `storage/users/<user_id>/`. This prevents one account's indexed documents from appearing in another account's retrieval results when running the single-instance local setup.
+
+### Run the FastAPI backend locally
+
+Use Python 3.11 or 3.12 and install the project requirements. Copy `.env.example` to `.env`, then set `GROQ_API_KEY` and a strong `JWT_SECRET_KEY` (at least 32 characters). Generate a key with:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Start the API:
+
+```powershell
+python -m uvicorn api:app --reload
+```
+
+- API base URL: `http://127.0.0.1:8000`
+- Interactive API documentation: `http://127.0.0.1:8000/docs`
+- Health check: `http://127.0.0.1:8000/health`
+
+The login endpoint uses OAuth2 form fields: `username` is the account email and `password` is the account password. Send the returned access token as `Authorization: Bearer <token>` on protected requests. Configure `CORS_ORIGINS` with the exact deployed frontend origins; do not use a wildcard for credentialed production traffic.
+
+### API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/auth/register` | Create account and return access token |
+| POST | `/auth/token` | Sign in and return access token |
+| GET | `/users/me` | Return authenticated account ID |
+| GET / POST | `/conversations` | List or create conversations |
+| GET | `/conversations/{id}/messages` | Load saved conversation |
+| DELETE | `/conversations/{id}/messages` | Clear messages in an owned conversation |
+| POST | `/chat` | Retrieve evidence and generate an answer |
+| GET / POST / DELETE | `/documents` | List, upload, or delete the current user's documents |
+
+Uploads are limited by `MAX_UPLOAD_MB` (25 MB by default). The API currently issues short-lived access tokens; refresh-token rotation, password reset, email verification, and account recovery are not implemented.
+
+### Container
+
+Build and run the API image:
+
+```bash
+docker build -t ai-assistant-api .
+docker run --env-file .env -p 8000:8000 -v assistant_storage:/app/storage ai-assistant-api
+```
+
+The mounted volume is required to preserve local SQLite data, Chroma indexes, uploaded files, and cache data across container restarts.
+
+### Production and global deployment status
+
+**The FastAPI service is an API foundation, not yet a horizontally scalable global-production deployment.** The current implementation still uses local SQLite, local Chroma persistence, local filesystem uploads, and in-process retriever caches. It is suitable for local development and a single persistent container/VM, but multiple replicas or ephemeral serverless instances can lose data or have inconsistent indexes.
+
+Before opening a public global service, migrate these stateful components:
+
+1. SQLite accounts/conversations to managed PostgreSQL with schema migrations and automated backups.
+2. Local uploaded files to private object storage (for example, S3-compatible storage) with signed upload/download URLs and malware/content validation.
+3. Local Chroma directories to a managed/shared vector database (or a properly operated Chroma server) with tenant filters and access tests.
+4. SQLite response cache to shared Redis; add rate limiting and request quotas.
+5. Long-running OCR/embedding ingestion to a background worker/queue so API requests do not block during large document processing.
+6. Add refresh-token rotation, email verification, password recovery, audit logs, structured monitoring, TLS, secrets management, and disaster-recovery procedures.
+7. Load-test concurrent uploads and chats, verify tenant isolation across multiple workers, and test backup restoration before launch.
+
+Do not deploy multiple API replicas against the current local SQLite/Chroma/filesystem setup. A globally reachable URL can be provided by one region, but low-latency multi-region availability requires additional infrastructure and data replication decisions.
 
 ## Architecture
 
