@@ -5,15 +5,18 @@ import math
 import statistics
 from pathlib import Path
 
+
 def precision_at_k(retrieved: list[str], relevant: set[str], k: int = 5) -> float:
     if k <= 0:
         raise ValueError("k must be positive")
     return sum(x in relevant for x in retrieved[:k]) / k
 
+
 def recall_at_k(retrieved: list[str], relevant: set[str], k: int = 5) -> float:
     if not relevant:
         return 0.0
     return sum(x in relevant for x in retrieved[:k]) / len(relevant)
+
 
 def reciprocal_rank(retrieved: list[str], relevant: set[str]) -> float:
     for rank, item in enumerate(retrieved, start=1):
@@ -21,12 +24,14 @@ def reciprocal_rank(retrieved: list[str], relevant: set[str]) -> float:
             return 1.0 / rank
     return 0.0
 
+
 def ndcg_at_k(retrieved: list[str], relevant: set[str], k: int = 5) -> float:
     dcg = sum((1.0 / math.log2(rank + 1))
               for rank, item in enumerate(retrieved[:k], start=1) if item in relevant)
     ideal_hits = min(len(relevant), k)
     idcg = sum(1.0 / math.log2(rank + 1) for rank in range(1, ideal_hits + 1))
     return dcg / idcg if idcg else 0.0
+
 
 def token_f1(prediction: str, reference: str) -> float:
     pred, gold = prediction.lower().split(), reference.lower().split()
@@ -45,12 +50,20 @@ def token_f1(prediction: str, reference: str) -> float:
     precision, recall = overlap / len(pred), overlap / len(gold)
     return 2 * precision * recall / (precision + recall)
 
+
+def normalize_citation(value: str) -> str:
+    return " ".join(str(value).replace("\u202f", " ").replace("\u00a0", " ").lower().split())
+
+
 def citation_scores(predicted: set[str], gold: set[str]) -> tuple[float, float]:
+    predicted = {normalize_citation(x) for x in predicted if str(x).strip()}
+    gold = {normalize_citation(x) for x in gold if str(x).strip()}
     if not predicted and not gold:
-        return 1.0, 1.0
+        return 0.0, 0.0
     precision = len(predicted & gold) / len(predicted) if predicted else 0.0
     recall = len(predicted & gold) / len(gold) if gold else 0.0
     return precision, recall
+
 
 def percentile(values: list[float], q: float) -> float | None:
     if not values:
@@ -62,6 +75,7 @@ def percentile(values: list[float], q: float) -> float | None:
     if lower == upper:
         return ordered[lower]
     return ordered[lower] * (upper - position) + ordered[upper] * (position - lower)
+
 
 def evaluate(dataset: dict, k: int = 5) -> dict:
     rows = dataset.get("queries", [])
@@ -76,8 +90,13 @@ def evaluate(dataset: dict, k: int = 5) -> dict:
         rr.append(reciprocal_rank(retrieved, relevant))
         ndcg.append(ndcg_at_k(retrieved, relevant, k))
         if "predicted_citations" in row and "gold_citations" in row:
-            cp, cr = citation_scores(set(row["predicted_citations"]), set(row["gold_citations"]))
-            cprec.append(cp); crec.append(cr)
+            predicted, gold = set(row["predicted_citations"]), set(row["gold_citations"])
+            # Citation metrics are averaged only over rows with at least one
+            # annotated citation; empty/empty is not counted as a perfect score.
+            if predicted or gold:
+                cp, cr = citation_scores(predicted, gold)
+                cprec.append(cp)
+                crec.append(cr)
         if "supported_claims" in row and "total_claims" in row and row["total_claims"]:
             support.append(row["supported_claims"] / row["total_claims"])
         if "latency_ms" in row:
@@ -105,6 +124,7 @@ def evaluate(dataset: dict, k: int = 5) -> dict:
         )
     return result
 
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", default="data/evaluation_sample.json")
@@ -117,6 +137,7 @@ def main():
     print(rendered)
     if args.output:
         Path(args.output).write_text(rendered + "\n", encoding="utf-8")
+
 
 if __name__ == "__main__":
     main()
