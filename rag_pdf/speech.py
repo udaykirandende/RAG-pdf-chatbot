@@ -14,6 +14,7 @@ def transcribe_audio(audio_bytes: bytes, filename: str = "recording.wav",
     result = Groq(api_key=settings.groq_api_key).audio.transcriptions.create(
         file=(filename, audio_bytes, mime_type),
         model=settings.groq_transcription_model,
+        language=settings.groq_transcription_language or None,
         response_format="text",
     )
     if isinstance(result, str):
