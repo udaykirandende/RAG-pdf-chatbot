@@ -159,9 +159,9 @@ Then set `OCR_MODE=trocr` and restart the app. The TrOCR model downloads on firs
 
 Tesseract is primarily intended for printed text, not handwriting.
 
-## Microphone input
+## Chat interface and microphone input
 
-Use **Ask by voice** below the chat history to record a question, then select **Transcribe recording**. Review the transcript and select **Send voice question**; it is processed through the same memory, retrieval, visual-analysis, and response-cache flow as typed questions. Typed chat remains available. Speech transcription uses Groq `whisper-large-v3-turbo` by default; override it with `GROQ_TRANSCRIPTION_MODEL` if needed. Audio is sent to the configured Groq transcription endpoint and is not stored as a conversation attachment.
+The Streamlit interface provides a ChatGPT-inspired conversation layout, a fixed message composer, and a Dark/Light appearance switch. The composer accepts either typed text or a voice recording. Stop the recording and press the send arrow; transcription runs automatically and the resulting question uses the same memory, retrieval, visual-analysis, and response-cache pipeline as typed questions. Speech transcription uses Groq `whisper-large-v3-turbo` by default; override it with `GROQ_TRANSCRIPTION_MODEL` if needed. `GROQ_TRANSCRIPTION_LANGUAGE` defaults to `en`; set it to `te` for Telugu or leave it blank for automatic detection. Audio is sent to the configured Groq transcription endpoint and is not stored as a conversation attachment.
 
 ## Conditional visual analysis
 
