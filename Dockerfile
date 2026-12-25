@@ -9,8 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY requirements.txt .
-RUN python -m pip install --upgrade pip && pip install -r requirements.txt
+COPY requirements-api.txt .
+RUN python -m pip install --upgrade pip && pip install -r requirements-api.txt
 
 COPY . .
 RUN mkdir -p /app/storage
