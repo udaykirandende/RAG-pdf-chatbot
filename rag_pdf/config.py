@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+
 @dataclass(frozen=True)
 class Settings:
     groq_api_key: str = os.getenv("GROQ_API_KEY", "")
@@ -15,5 +16,19 @@ class Settings:
     similarity_threshold: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.25"))
     chroma_dir: str = os.getenv("CHROMA_DIR", "storage/chroma")
     upload_dir: str = os.getenv("UPLOAD_DIR", "storage/uploads")
+    ocr_mode: str = os.getenv("OCR_MODE", "auto").strip().lower()
+    ocr_min_chars: int = int(os.getenv("OCR_MIN_CHARS", "40"))
+    trocr_model: str = os.getenv("TROCR_MODEL", "microsoft/trocr-base-handwritten")
+
+    def __post_init__(self):
+        if self.chunk_size < 1 or not 0 <= self.chunk_overlap < self.chunk_size:
+            raise ValueError("Require CHUNK_SIZE > CHUNK_OVERLAP >= 0")
+        if self.retrieval_k < 1:
+            raise ValueError("RETRIEVAL_K must be at least 1")
+        if not 0.0 <= self.similarity_threshold <= 1.0:
+            raise ValueError("SIMILARITY_THRESHOLD must be between 0 and 1")
+        if self.ocr_mode not in {"auto", "off", "tesseract", "trocr"}:
+            raise ValueError("OCR_MODE must be auto, off, tesseract, or trocr")
+
 
 settings = Settings()
