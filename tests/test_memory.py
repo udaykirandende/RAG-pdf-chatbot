@@ -28,6 +28,8 @@ def test_last_question_is_recalled_from_persistent_conversation(tmp_path):
     store = PersistentStore(str(tmp_path / "memory.sqlite3"))
     user_id, _ = store.register("person@example.com", "a-long-test-password")
     conversation_id = store.create_conversation(user_id)
+    store.add_message(user_id, conversation_id, "user", "My name is Uday Kiran.")
+    store.add_message(user_id, conversation_id, "assistant", "Nice to meet you.")
     store.add_message(user_id, conversation_id, "user", "Explain vector databases.")
     store.add_message(user_id, conversation_id, "assistant", "They store embeddings.")
     previous = store.last_user_question(user_id, conversation_id)
