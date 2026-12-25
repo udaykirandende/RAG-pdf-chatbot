@@ -1,0 +1,42 @@
+from rag_pdf.retrieval import HybridRetriever
+
+
+class FakeCollection:
+    def count(self):
+        return 1
+
+    def query(self, **kwargs):
+        return {
+            "ids": [["chunk-1"]],
+            "documents": [["A text about unrelated material"]],
+            "metadatas": [[{"source": "notes.pdf", "page": 1}]],
+            "distances": [[1.1]],  # cosine similarity is below configured threshold
+        }
+
+
+class FakeEncoder:
+    def encode(self, *args, **kwargs):
+        return [[0.1, 0.2, 0.3]]
+
+
+class FakeBM25:
+    def get_scores(self, tokens):
+        return [4.2]
+
+
+def test_positive_bm25_candidate_survives_dense_similarity_threshold():
+    retriever = HybridRetriever.__new__(HybridRetriever)
+    retriever.collection = FakeCollection()
+    retriever.encoder = FakeEncoder()
+    retriever.similarity_threshold = 0.25
+    retriever._bm25 = FakeBM25()
+    retriever._bm25_docs = [{
+        "id": "chunk-lexical",
+        "text": "Exact keyword phrase in document",
+        "metadata": {"source": "notes.pdf", "page": 2},
+    }]
+    results = retriever.search("keyword phrase", k=3)
+    assert len(results) == 1
+    assert results[0]["id"] == "chunk-lexical"
+    assert results[0]["similarity"] is None
+    assert results[0]["bm25_score"] > 0
