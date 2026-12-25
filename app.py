@@ -7,6 +7,8 @@ from rag_pdf.ingestion import ingest_document
 from rag_pdf.retrieval import HybridRetriever
 from rag_pdf.generation import answer_question
 from rag_pdf.visual import requires_visual_evidence, load_visual_evidence
+from rag_pdf.memory import build_contextual_query, recent_history
+from rag_pdf.response_cache import ResponseCache
 
 SUPPORTED_TYPES = ["pdf", "docx", "doc", "txt", "md", "png", "jpg", "jpeg", "tif", "tiff"]
 
@@ -20,13 +22,26 @@ def get_retriever():
     return HybridRetriever()
 
 
+@st.cache_resource
+def get_response_cache():
+    return ResponseCache(settings.response_cache_db, settings.response_cache_ttl,
+                         settings.semantic_cache_threshold)
+
+
 retriever = get_retriever()
+response_cache = get_response_cache()
+if "messages" not in st.session_state:
+    st.session_state.messages = []
 
 with st.sidebar:
     st.subheader("Knowledge base")
     st.caption(f"Cosine similarity threshold: {settings.similarity_threshold:.2f}")
     st.caption(f"OCR mode: {settings.ocr_mode}")
     st.caption("Visual analysis runs only when a query needs visual evidence.")
+    st.caption(f"Conversational memory: last {settings.chat_history_turns} turns (this session)")
+    if st.button("Clear chat history"):
+        st.session_state.messages = []
+        st.rerun()
 
     uploads = st.file_uploader("Upload documents", type=SUPPORTED_TYPES, accept_multiple_files=True)
     if st.button("Index uploaded documents", type="primary", disabled=not uploads):
@@ -91,39 +106,49 @@ with st.sidebar:
         st.success(f"Knowledge base reset. Removed {deleted} indexed chunks.")
         st.rerun()
 
-question = st.text_input("Your question", placeholder="Ask about your indexed documents...")
-if st.button("Ask", disabled=not question.strip()):
-    start = time.perf_counter()
-    visual_query = requires_visual_evidence(question)
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+question = st.chat_input("Ask a question or follow up on the previous answer...")
+if question and question.strip():
+    history = recent_history(st.session_state.messages, settings.chat_history_turns)
+    retrieval_query = build_contextual_query(question, history)
+    started = time.perf_counter()
+    visual_query = requires_visual_evidence(retrieval_query)
     with st.spinner("Retrieving evidence and preparing an answer..."):
-        results = retriever.search(question, settings.retrieval_k)
+        results = retriever.search(retrieval_query, settings.retrieval_k)
         visual_images = (
             load_visual_evidence(results, settings.upload_dir, settings.visual_max_pages)
             if visual_query and results else []
         )
-        if results or visual_images:
-            try:
-                response = answer_question(question, results, visual_images)
-            except Exception as exc:
-                response = f"Answer generation unavailable: {exc}"
-        else:
-            response = (
-                "No evidence met the configured similarity threshold. "
-                "Try rephrasing the question or reviewing the indexed documents."
-            )
-    elapsed = (time.perf_counter() - start) * 1000
-    st.subheader("Answer")
-    st.write(response)
-    st.caption(f"End-to-end latency: {elapsed:.0f} ms | Visual route: {'yes' if visual_query else 'no'}")
-    with st.expander("Retrieved evidence"):
-        if not results:
-            st.caption("No text chunks passed the similarity filter.")
-        for item in results:
-            meta = item["metadata"]
-            st.markdown(f"**{meta.get('source')} — page {meta.get('page')}**")
-            if meta.get("section"):
-                st.caption(f"Section: {meta['section']}")
-            st.write(item["text"])
-            st.caption(f"Cosine similarity: {item['similarity']:.3f} | RRF score: {item['rrf_score']:.5f}")
-        if visual_images:
-            st.caption(f"Vision model received {len(visual_images)} relevant page image(s).")
+        evidence_ids = [item["id"] for item in results]
+        model_name = settings.groq_vision_model if visual_images else settings.groq_model
+        scope = response_cache.scope_key(evidence_ids, history, model_name)
+        query_vector = retriever.encoder.encode(
+            [retrieval_query], normalize_embeddings=True
+        )[0].tolist()
+        response, cache_kind = response_cache.get(retrieval_query, scope, query_vector)
+
+        if response is None:
+            if results or visual_images:
+                try:
+                    response = answer_question(question, results, visual_images, history)
+                except Exception as exc:
+                    response = f"Answer generation unavailable: {exc}"
+            else:
+                response = (
+                    "No evidence met the configured similarity threshold. "
+                    "Try rephrasing the question or reviewing the indexed documents."
+                )
+            if not response.startswith("Answer generation unavailable:"):
+                response_cache.put(retrieval_query, scope, query_vector, response)
+
+    elapsed = (time.perf_counter() - started) * 1000
+    caption = (f"End-to-end latency: {elapsed:.0f} ms | Cache: {cache_kind or 'miss'} | "
+               f"Visual route: {'yes' if visual_query else 'no'}")
+    st.session_state.messages.append({"role": "user", "content": question})
+    st.session_state.messages.append({
+        "role": "assistant", "content": response + f"\n\n_{caption}_"
+    })
+    st.rerun()
