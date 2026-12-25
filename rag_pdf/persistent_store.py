@@ -171,6 +171,9 @@ class PersistentStore:
             if score:
                 ranked.append((score, created_at, role, content))
         ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        if not ranked:
+            ranked = [(0, created_at, role, content)
+                      for role, content, created_at in rows if role == "user"][:limit]
         return [{"role": role, "content": content, "created_at": created_at}
                 for _, _, role, content in ranked[:limit]]
 
