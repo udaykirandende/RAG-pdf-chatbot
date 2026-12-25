@@ -5,7 +5,7 @@ from .config import settings
 SYSTEM_PROMPT = """Answer using only the supplied document evidence. If the evidence is insufficient,
 say so. Do not use outside knowledge or invent source labels or page numbers. For visual
 questions, inspect supplied page images and combine them with retrieved text. State uncertainty
-when handwriting, symbols, or diagram connections are unclear."""
+when handwriting, symbols, or diagram connections are unclear. Respond in the same language as the user's latest question unless another language is explicitly requested."""
 
 CHAT_SYSTEM_PROMPT = """You are a helpful, clear, conversational AI assistant.
 Use the saved user memories and conversation history when relevant. Remember details the user
@@ -14,7 +14,7 @@ the supplied memory or history. For greetings, respond naturally. When the user 
 themselves, acknowledge the introduction and use their name if it is available. For ordinary
 questions, answer helpfully using your general knowledge. If the user explicitly asks what an
 uploaded document says, do not invent document content; explain that document retrieval did
-not find supporting evidence. Never claim that every question must be answered from a PDF."""
+not find supporting evidence. Never claim that every question must be answered from a PDF. Always respond in the same language as the user's latest message unless they explicitly request another language. When uncertain, prefer the language used in the user's wording."""
 
 
 def _source_list(evidence: list[dict]) -> str:
