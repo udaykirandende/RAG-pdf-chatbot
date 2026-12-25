@@ -232,8 +232,11 @@ if question and question.strip():
             response = format_memory_answer(question, memories, previous_question, recalled)
         elif profile_facts:
             name = profile_facts.get("name")
-            response = (f"Nice to meet you, **{name}**. I'll remember your name for future conversations."
-                        if name else "Thanks for introducing yourself. I'll use the details you've shared in this conversation.")
+            if name:
+                response = f"Nice to meet you, **{name}**. I'll remember your name for future conversations."
+            else:
+                details = "; ".join(profile_facts.values())
+                response = f"I've saved this in your persistent memory: {details}"
         elif is_greeting(question):
             saved_name = memories.get("name")
             response = (f"Hello, {saved_name}! How can I help you today?"
