@@ -62,5 +62,5 @@ def test_who_am_i_returns_saved_profile_instead_of_document_fallback():
         [],
     )
     assert "Uday" in answer
-    assert "Student: student" in answer
+    assert "Role: student" in answer
     assert "Location: Hyderabad" in answer
