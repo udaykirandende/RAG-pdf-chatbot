@@ -49,7 +49,7 @@ class HybridRetriever:
                 for name, count in sorted(counts.items())]
 
     def delete_document(self, source: str) -> int:
-        records = self.collection.get(where={"source": source}, include=[])
+        records = self.collection.get(where={"source": source}, include=["metadatas"])
         ids = records.get("ids", [])
         if ids:
             self.collection.delete(ids=ids)
@@ -57,7 +57,7 @@ class HybridRetriever:
         return len(ids)
 
     def reset(self) -> int:
-        ids = self.collection.get(include=[])["ids"]
+        ids = self.collection.get(include=["metadatas"])["ids"]
         count = len(ids)
         if ids:
             self.collection.delete(ids=ids)
