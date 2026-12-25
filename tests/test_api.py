@@ -85,3 +85,15 @@ def test_chat_recalls_last_question_without_pdf_retrieval(isolated_store, monkey
     )
     assert "Explain hybrid retrieval." in result["answer"]
     assert result["memory_used"] is True
+
+
+def test_chat_who_am_i_recalls_saved_name_without_document_retrieval(isolated_store, monkeypatch):
+    user_id, error = isolated_store.register("identity@example.com", "a-long-test-password")
+    assert error is None
+    conversation_id = isolated_store.create_conversation(user_id)
+    monkeypatch.setattr(api, "_retriever", lambda user: (_ for _ in ()).throw(AssertionError("retrieval should not run")))
+
+    api.chat(api.ChatRequest(question="My name is Uday! ", conversation_id=conversation_id), user_id)
+    result = api.chat(api.ChatRequest(question="Who am I?", conversation_id=conversation_id), user_id)
+    assert "Uday" in result["answer"]
+    assert result["memory_used"] is True
