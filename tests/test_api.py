@@ -1,6 +1,19 @@
 import os
+import sys
+import types
 
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-that-is-long-enough-for-unit-tests")
+
+# API unit tests mock the vector stack because these cases must not initialize it.
+for module_name in ("chromadb", "sentence_transformers", "rank_bm25"):
+    try:
+        __import__(module_name)
+    except ImportError:
+        sys.modules[module_name] = types.ModuleType(module_name)
+if "rank_bm25" in sys.modules and not hasattr(sys.modules["rank_bm25"], "BM25Okapi"):
+    sys.modules["rank_bm25"].BM25Okapi = object
+if "sentence_transformers" in sys.modules and not hasattr(sys.modules["sentence_transformers"], "SentenceTransformer"):
+    sys.modules["sentence_transformers"].SentenceTransformer = object
 
 import pytest
 from fastapi import HTTPException
