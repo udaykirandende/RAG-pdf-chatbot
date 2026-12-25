@@ -73,7 +73,7 @@ def recent_history(messages: list[dict], max_turns: int = 8) -> list[dict]:
 def format_memory_answer(question: str, memories: dict[str, str],
                          last_question: str | None, recalled_messages: list[dict]) -> str:
     q = question.casefold()
-    if "last question" in q or "previous question" in q or "last thing" in q:
+    if any(term in q for term in ("last question", "previous question", "last thing", "last message", "previous message", "what did i ask", "what did i say")):
         if last_question:
             return f"Your last question in this conversation was: **{last_question}**"
         return "You haven't asked another question in this conversation yet."
