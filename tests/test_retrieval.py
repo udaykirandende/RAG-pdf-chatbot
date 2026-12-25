@@ -1,3 +1,18 @@
+import sys
+import types
+
+# The retrieval unit test uses a fake collection/encoder, so heavy ML packages
+# are unnecessary in this test process.
+for module_name in ("chromadb", "sentence_transformers", "rank_bm25"):
+    try:
+        __import__(module_name)
+    except ImportError:
+        sys.modules[module_name] = types.ModuleType(module_name)
+if "rank_bm25" in sys.modules and not hasattr(sys.modules["rank_bm25"], "BM25Okapi"):
+    sys.modules["rank_bm25"].BM25Okapi = object
+if "sentence_transformers" in sys.modules and not hasattr(sys.modules["sentence_transformers"], "SentenceTransformer"):
+    sys.modules["sentence_transformers"].SentenceTransformer = object
+
 from rag_pdf.retrieval import HybridRetriever
 
 
