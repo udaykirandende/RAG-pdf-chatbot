@@ -123,6 +123,7 @@ if question and question.strip():
             if visual_query and results else []
         )
         evidence_ids = [item["id"] for item in results]
+        evidence_ids.extend("visual:" + str(item["source"]) + ":" + str(item["page"]) for item in visual_images)
         model_name = settings.groq_vision_model if visual_images else settings.groq_model
         scope = response_cache.scope_key(evidence_ids, history, model_name)
         query_vector = retriever.encoder.encode(
