@@ -12,7 +12,7 @@ def build_contextual_query(question: str, messages: list[dict], max_turns: int =
         return question
     previous = [m.get("content", "").strip() for m in messages
                 if m.get("role") == "user" and m.get("content", "").strip()]
-    if not previous or (len(question.split()) > 7 and not FOLLOW_UP_PATTERN.search(question)):
+    if not previous or not FOLLOW_UP_PATTERN.search(question):
         return question
     context = " ".join(previous[-max_turns:])
     return f"{context}\nFollow-up question: {question}"
