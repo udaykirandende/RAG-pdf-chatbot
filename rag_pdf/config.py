@@ -23,7 +23,7 @@ class Settings:
     ocr_mode: str = os.getenv("OCR_MODE", "auto").strip().lower()
     ocr_min_chars: int = int(os.getenv("OCR_MIN_CHARS", "40"))
     trocr_model: str = os.getenv("TROCR_MODEL", "microsoft/trocr-base-handwritten")
-    visual_max_pages: int = int(os.getenv("VISUAL_MAX_PAGES", "3"))
+    visual_max_pages: int = int(os.getenv("VISUAL_MAX_PAGES", "2"))
     user_database: str = os.getenv("USER_DATABASE", "storage/assistant_users.sqlite3")
     response_cache_db: str = os.getenv("RESPONSE_CACHE_DB", "storage/response_cache.sqlite3")
     response_cache_ttl: int = int(os.getenv("RESPONSE_CACHE_TTL_SECONDS", "86400"))
