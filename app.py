@@ -30,61 +30,99 @@ muted_color = "#a1a1aa" if dark_mode else "#6b7280"
 border_color = "#454545" if dark_mode else "#e5e7eb"
 user_bubble = "#303030" if dark_mode else "#f4f4f4"
 
+
 st.markdown(f"""
 <style>
 :root {{
   color-scheme: {"dark" if dark_mode else "light"};
 }}
+
 .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
   background: {page_bg};
   color: {text_color};
 }}
-[data-testid="stHeader"] {{ background: transparent; }}
+
+[data-testid="stHeader"] {{
+  background: transparent;
+}}
+
 [data-testid="stMainBlockContainer"] {{
   max-width: 960px;
   padding-top: 1.75rem;
   padding-bottom: 13rem;
 }}
+
 [data-testid="stSidebar"] {{
   background: {panel_bg};
   border-right: 1px solid {border_color};
 }}
-[data-testid="stSidebar"] * {{ color: {text_color}; }}
-[data-testid="stMarkdownContainer"], [data-testid="stChatMessage"] {{
+
+[data-testid="stSidebar"] * {{
   color: {text_color};
 }}
+
+[data-testid="stMarkdownContainer"],
+[data-testid="stChatMessage"] {{
+  color: {text_color};
+}}
+
 [data-testid="stChatMessage"] {{
   border: 0;
   padding: 1.15rem 1.1rem;
   border-radius: 16px;
   margin-bottom: .55rem;
 }}
+
 [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {{
   background: {user_bubble};
 }}
+
 [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] {{
   line-height: 1.7;
 }}
-[data-testid="stTextInput"] input {{
+
+/* All text input fields: login, signup and chat */
+[data-testid="stTextInput"] input,
+[data-testid="stTextInput"] input:focus,
+[data-testid="stTextInput"] input:active {{
   min-height: 2.8rem;
-  background: transparent;
-  color: {text_color};
-  border: 0;
+  background: {panel_bg} !important;
+  color: {text_color} !important;
+  -webkit-text-fill-color: {text_color} !important;
+  caret-color: {text_color} !important;
+  border: 1px solid {border_color} !important;
   box-shadow: none;
   font-size: 1rem;
+  opacity: 1 !important;
 }}
-[data-testid="stTextInput"] input:focus {{
-  border: 0;
-  box-shadow: none;
+
+/* Placeholder text */
+[data-testid="stTextInput"] input::placeholder {{
+  color: {muted_color} !important;
+  -webkit-text-fill-color: {muted_color} !important;
+  opacity: 1 !important;
 }}
+
+/* Browser autofill */
+[data-testid="stTextInput"] input:-webkit-autofill,
+[data-testid="stTextInput"] input:-webkit-autofill:hover,
+[data-testid="stTextInput"] input:-webkit-autofill:focus {{
+  -webkit-text-fill-color: {text_color} !important;
+  caret-color: {text_color} !important;
+  box-shadow: 0 0 0 1000px {panel_bg} inset !important;
+}}
+
+/* Chat composer microphone */
 .st-key-chat_composer [data-testid="stAudioInput"] button {{
   min-height: 2.65rem;
   width: 2.65rem;
   border-radius: 50%;
 }}
+
 .st-key-chat_composer [data-testid="stAudioInput"] label {{
   display: none;
 }}
+
 .st-key-chat_composer {{
   position: fixed;
   z-index: 999;
@@ -98,23 +136,35 @@ st.markdown(f"""
   box-shadow: 0 10px 36px rgba(0,0,0,.20);
   transition: border-color .15s ease, box-shadow .15s ease;
 }}
+
 .st-key-chat_composer:focus-within {{
   border-color: {muted_color};
   box-shadow: 0 10px 38px rgba(0,0,0,.24);
 }}
+
 .st-key-chat_composer [data-testid="stTextInput"] > div > div {{
   background: transparent;
   border: 0;
 }}
+
 .st-key-chat_composer [data-testid="stAudioInput"] {{
   min-width: 0;
 }}
+
 .st-key-chat_composer button {{
   border-radius: 999px;
 }}
-[data-testid="stCaption"] {{ color: {muted_color}; }}
+
+[data-testid="stCaption"] {{
+  color: {muted_color};
+}}
+
 @media (max-width: 900px) {{
-  [data-testid="stMainBlockContainer"] {{ padding-left: 1rem; padding-right: 1rem; }}
+  [data-testid="stMainBlockContainer"] {{
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }}
+
   .st-key-chat_composer {{
     left: .6rem;
     width: calc(100vw - 1.2rem);
@@ -459,6 +509,5 @@ if question and question.strip():
     store.add_message(user_id, conversation_id, "user", question)
     store.add_message(user_id, conversation_id, "assistant", assistant_message["content"])
     st.session_state.messages.extend([user_message, assistant_message])
-    st.session_state.chat_message_input = ""
     st.session_state.voice_input_generation += 1
     st.rerun()
