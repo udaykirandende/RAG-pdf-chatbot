@@ -95,10 +95,25 @@ def answer_question(question: str, evidence: list[dict],
             user_content.append({"type": "text", "text": f"Visual evidence: {item['source']}, page {item['page']}."})
             user_content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}})
 
-    response = Groq(api_key=settings.groq_api_key).chat.completions.create(
-        model=model, temperature=0,
-        messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_content}],
-    )
+    client = Groq(api_key=settings.groq_api_key)
+    request_messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_content},
+    ]
+    try:
+        response = client.chat.completions.create(
+            model=model, temperature=0, messages=request_messages
+        )
+    except Exception as exc:
+        # A stale GROQ_VISION_MODEL in .env should not permanently break visual Q&A.
+        # Retry only model-not-found responses with Groq's currently documented
+        # multimodal model; preserve all other API errors.
+        if visual_images and getattr(exc, "status_code", None) == 404 and model != "qwen/qwen3.8-27b":
+            response = client.chat.completions.create(
+                model="qwen/qwen3.8-27b", temperature=0, messages=request_messages
+            )
+        else:
+            raise
     answer = response.choices[0].message.content or ""
     sources = _source_list(evidence)
     if visual_images:
