@@ -187,9 +187,18 @@ st.markdown(f"""
 
 /* Chat composer microphone */
 .st-key-chat_composer [data-testid="stAudioInput"] button {{
-  min-height: 2.65rem;
-  width: 2.65rem;
+  min-height: 2.25rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
   border-radius: 50%;
+}}
+
+.st-key-chat_composer [data-testid="stButton"] button {{
+  min-height: 2.25rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
 }}
 
 .st-key-chat_composer [data-testid="stAudioInput"] label {{
@@ -205,7 +214,7 @@ st.markdown(f"""
   background: {panel_bg};
   border: 1px solid {border_color};
   border-radius: 28px;
-  padding: .7rem .9rem .55rem;
+  padding: .45rem .7rem .4rem;
   box-shadow: 0 10px 36px rgba(0,0,0,.20);
   transition: border-color .15s ease, box-shadow .15s ease;
 }}
@@ -218,6 +227,10 @@ st.markdown(f"""
 .st-key-chat_composer [data-testid="stTextInput"] > div > div {{
   background: transparent;
   border: 0;
+}}
+
+.st-key-chat_composer [data-testid="stTextInput"] input {{
+  min-height: 2.35rem;
 }}
 
 .st-key-chat_composer [data-testid="stAudioInput"] {{
@@ -320,13 +333,16 @@ response_cache = get_response_cache()
 with st.sidebar:
     st.markdown("### UdayKiran AI")
     st.caption("Document-grounded assistant")
-    selected_theme = st.radio(
-        "Appearance", ["System", "Light", "Dark"],
-        index=["System", "Light", "Dark"].index(st.session_state.ui_theme),
+    theme_options = {"⚙️": "System", "☀️": "Light", "🌙": "Dark"}
+    selected_theme_icon = st.radio(
+        "Appearance",
+        list(theme_options.keys()),
+        index=list(theme_options.values()).index(st.session_state.ui_theme),
         horizontal=True,
         label_visibility="collapsed",
-        key="appearance_selector",
+        key="appearance_selector_v2",
     )
+    selected_theme = theme_options[selected_theme_icon]
     if selected_theme != st.session_state.ui_theme:
         st.session_state.ui_theme = selected_theme
         st.rerun()
