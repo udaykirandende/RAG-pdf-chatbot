@@ -9,9 +9,8 @@ load_dotenv()
 class Settings:
     groq_api_key: str = os.getenv("GROQ_API_KEY", "")
     groq_model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
-    groq_vision_model: str = os.getenv(
-        "GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct"
-    )
+    # Groq's currently documented production vision model.
+    groq_vision_model: str = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
     groq_transcription_model: str = os.getenv("GROQ_TRANSCRIPTION_MODEL", "whisper-large-v3-turbo")
     groq_transcription_language: str = os.getenv("GROQ_TRANSCRIPTION_LANGUAGE", "en").strip().lower()
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
