@@ -18,7 +18,12 @@ SUPPORTED_TYPES = ["pdf", "docx", "doc", "txt", "md", "png", "jpg", "jpeg", "tif
 
 st.set_page_config(page_title="UdayKiran AI", page_icon="🤖", layout="wide")
 
-if "ui_theme" not in st.session_state:
+# One-time migration: the previous app defaulted to Dark. Move existing
+# sessions to System once, while preserving Light/Dark choices made afterward.
+if st.session_state.get("theme_setting_version") != 2:
+    st.session_state.ui_theme = "System"
+    st.session_state.theme_setting_version = 2
+elif "ui_theme" not in st.session_state:
     st.session_state.ui_theme = "System"
 
 theme = st.session_state.ui_theme
