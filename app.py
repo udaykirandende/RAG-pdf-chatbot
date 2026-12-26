@@ -19,23 +19,61 @@ SUPPORTED_TYPES = ["pdf", "docx", "doc", "txt", "md", "png", "jpg", "jpeg", "tif
 st.set_page_config(page_title="UdayKiran AI", page_icon="🤖", layout="wide")
 
 if "ui_theme" not in st.session_state:
-    st.session_state.ui_theme = "Dark"
+    st.session_state.ui_theme = "System"
 
 theme = st.session_state.ui_theme
-dark_mode = theme == "Dark"
-page_bg = "#212121" if dark_mode else "#ffffff"
-panel_bg = "#2f2f2f" if dark_mode else "#f7f7f8"
-text_color = "#ececec" if dark_mode else "#202123"
-muted_color = "#a1a1aa" if dark_mode else "#6b7280"
-border_color = "#454545" if dark_mode else "#e5e7eb"
-user_bubble = "#303030" if dark_mode else "#f4f4f4"
+
+# System mode follows the browser/operating-system preference. Manual choices
+# override it without changing any backend or document-processing behavior.
+theme_css = """
+:root {
+  color-scheme: light;
+  --app-bg: #ffffff;
+  --panel-bg: #f7f7f8;
+  --text-color: #202123;
+  --muted-color: #6b7280;
+  --border-color: #e5e7eb;
+  --user-bubble: #f4f4f4;
+}
+"""
+if theme == "System":
+    theme_css += """
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --app-bg: #212121;
+    --panel-bg: #2f2f2f;
+    --text-color: #ececec;
+    --muted-color: #a1a1aa;
+    --border-color: #454545;
+    --user-bubble: #303030;
+  }
+}
+"""
+elif theme == "Dark":
+    theme_css = """
+:root {
+  color-scheme: dark;
+  --app-bg: #212121;
+  --panel-bg: #2f2f2f;
+  --text-color: #ececec;
+  --muted-color: #a1a1aa;
+  --border-color: #454545;
+  --user-bubble: #303030;
+}
+"""
+
+page_bg = "var(--app-bg)"
+panel_bg = "var(--panel-bg)"
+text_color = "var(--text-color)"
+muted_color = "var(--muted-color)"
+border_color = "var(--border-color)"
+user_bubble = "var(--user-bubble)"
 
 
 st.markdown(f"""
 <style>
-:root {{
-  color-scheme: {"dark" if dark_mode else "light"};
-}}
+{theme_css}
 
 .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
   background: {page_bg};
@@ -62,8 +100,38 @@ st.markdown(f"""
 }}
 
 [data-testid="stMarkdownContainer"],
-[data-testid="stChatMessage"] {{
+[data-testid="stChatMessage"],
+[data-testid="stTabs"],
+[data-testid="stForm"],
+[data-testid="stAlert"] {{
   color: {text_color};
+}}
+
+[data-testid="stAppViewContainer"] [data-testid="stVerticalBlock"] > div {{
+  color: {text_color};
+}}
+
+[data-testid="stTabs"] [role="tab"] {{
+  color: {text_color} !important;
+}}
+
+[data-testid="stTextInput"] input,
+[data-testid="stTextArea"] textarea,
+[data-testid="stSelectbox"] [data-baseweb="select"] > div,
+[data-testid="stNumberInput"] input {{
+  background-color: {panel_bg} !important;
+  color: {text_color} !important;
+  -webkit-text-fill-color: {text_color} !important;
+  border-color: {border_color} !important;
+}}
+
+[data-testid="stForm"] {{
+  background: transparent;
+}}
+
+[data-testid="stButton"] button,
+[data-testid="stFormSubmitButton"] button {{
+  border-color: {border_color};
 }}
 
 [data-testid="stChatMessage"] {{
@@ -248,8 +316,8 @@ with st.sidebar:
     st.markdown("### UdayKiran AI")
     st.caption("Document-grounded assistant")
     selected_theme = st.radio(
-        "Appearance", ["Dark", "Light"],
-        index=0 if st.session_state.ui_theme == "Dark" else 1,
+        "Appearance", ["System", "Light", "Dark"],
+        index=["System", "Light", "Dark"].index(st.session_state.ui_theme),
         horizontal=True,
         label_visibility="collapsed",
         key="appearance_selector",
@@ -391,6 +459,9 @@ else:
 question = ""
 if "voice_input_generation" not in st.session_state:
     st.session_state.voice_input_generation = 0
+if "chat_input_generation" not in st.session_state:
+    st.session_state.chat_input_generation = 0
+chat_input_key = f"chat_message_input_{st.session_state.chat_input_generation}"
 with st.container(key="chat_composer"):
     input_col, voice_col, send_col = st.columns([7, 1.5, 1], vertical_alignment="center")
     with input_col:
@@ -398,7 +469,7 @@ with st.container(key="chat_composer"):
             "Message",
             placeholder="Message UdayKiran AI...",
             label_visibility="collapsed",
-            key="chat_message_input",
+            key=chat_input_key,
         )
     with voice_col:
         audio_value = st.audio_input(
@@ -510,4 +581,5 @@ if question and question.strip():
     store.add_message(user_id, conversation_id, "assistant", assistant_message["content"])
     st.session_state.messages.extend([user_message, assistant_message])
     st.session_state.voice_input_generation += 1
+    st.session_state.chat_input_generation += 1
     st.rerun()
