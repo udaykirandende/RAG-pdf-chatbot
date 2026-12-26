@@ -67,18 +67,28 @@ def answer_question(question: str, evidence: list[dict],
         raise RuntimeError("Set GROQ_API_KEY in .env to enable answer generation.")
     from groq import Groq
 
+    # Vision requests have a strict input-token budget. Keep their text context
+    # compact; the page images are the primary evidence for diagram questions.
+    is_visual = bool(visual_images)
     excerpts = []
+    remaining_chars = 3000 if is_visual else 12000
     for i, item in enumerate(evidence, start=1):
+        if remaining_chars <= 0:
+            break
         meta = item["metadata"]
         label = f"[{meta.get('source', 'document')}, p. {meta.get('page', '?')}]"
         if meta.get("section"):
             label += f" [{meta['section']}]"
-        excerpts.append(f"EXCERPT {i} {label}\n{item['text']}")
+        excerpt = str(item["text"])[:remaining_chars]
+        excerpts.append(f"EXCERPT {i} {label}\n{excerpt}")
+        remaining_chars -= len(excerpt)
     history_text = ""
     if conversation_history:
+        history_items = conversation_history[-2:] if is_visual else conversation_history[-16:]
+        history_limit = 500 if is_visual else 6000
         history_text = "\n".join(
-            str(item.get("role", "user")).title() + ": " + str(item.get("content", ""))
-            for item in conversation_history[-16:]
+            str(item.get("role", "user")).title() + ": " + str(item.get("content", ""))[-history_limit:]
+            for item in history_items
         )
     user_content = [{"type": "text", "text": (
         (f"Recent conversation (for resolving references only):\n{history_text}\n\n" if history_text else "") +
@@ -88,9 +98,13 @@ def answer_question(question: str, evidence: list[dict],
     model = settings.groq_model
     if visual_images:
         model = settings.groq_vision_model
-        for item in visual_images:
+        # At most two page images, resized before encoding. JPEG quality alone
+        # does not sufficiently reduce vision-token usage; pixel dimensions matter.
+        for item in visual_images[:2]:
+            image = item["image"].convert("RGB").copy()
+            image.thumbnail((768, 768))
             buffer = BytesIO()
-            item["image"].save(buffer, format="JPEG", quality=85)
+            image.save(buffer, format="JPEG", quality=72, optimize=True)
             encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
             user_content.append({"type": "text", "text": f"Visual evidence: {item['source']}, page {item['page']}."})
             user_content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}})
