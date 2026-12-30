@@ -19,15 +19,16 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, Field
 
 from rag_pdf.config import settings
-from rag_pdf.generation import answer_question, answer_chat
+from rag_pdf.generation import answer_question
 from rag_pdf.ingestion import ingest_document
 from rag_pdf.memory import (build_contextual_query, recent_history, is_memory_question,
-                            is_greeting, extract_profile_facts, format_memory_answer,
-                            is_document_specific)
+                            is_greeting, extract_profile_facts, format_memory_answer)
 from rag_pdf.persistent_store import PersistentStore
 from rag_pdf.response_cache import ResponseCache
 from rag_pdf.retrieval import HybridRetriever
 from rag_pdf.visual import load_visual_evidence, requires_visual_evidence
+from rag_pdf.intent import classify_conversation_intent, conversation_response
+from rag_pdf.policy import inspect_user_input
 
 JWT_SECRET = os.getenv("JWT_SECRET_KEY", "")
 JWT_ALGORITHM = "HS256"
@@ -55,6 +56,15 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+# Optional Logfire instrumentation. Local execution does not require a token.
+try:
+    import logfire
+    logfire.configure(send_to_logfire="if-token-present")
+    logfire.instrument_fastapi(app)
+except ImportError:
+    logfire = None
+    logger.info("Logfire is not installed; using local structured logging.")
 
 store = PersistentStore(settings.user_database)
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
@@ -217,7 +227,12 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
             store.save_memory(user_id, memory_key, memory_value)
         memories = store.get_memories(user_id)
 
-        if is_memory_question(question):
+        # Hard policy checks precede all model calls.
+        policy_decision = inspect_user_input(question)
+        if not policy_decision.allowed:
+            response = policy_decision.message
+            cache_kind = "policy_block"
+        elif is_memory_question(question):
             previous_question = (store.last_user_question(user_id, conversation_id)
                                or store.last_user_question(user_id))
             recalled = store.search_messages(user_id, question, limit=5)
@@ -228,47 +243,47 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
                 response = f"Nice to meet you, {name}. I'll remember your name for future conversations."
             else:
                 details = "; ".join(profile_facts.values())
-                response = f"I've saved this in your persistent memory: {details}"
-        elif is_greeting(question):
-            saved_name = memories.get("name")
-            response = (
-                f"Hello, {saved_name}! How can I help you today?"
-                if saved_name else "Hello! How can I help you today?"
-            )
+                response = f"I've saved this in my persistent memory: {details}"
         else:
-            retrieval_query = build_contextual_query(question, history)
-            visual_query = requires_visual_evidence(retrieval_query)
-            retriever = _retriever(user_id)
-            cache = _cache(user_id)
-            results = retriever.search(retrieval_query, settings.retrieval_k)
-            user_uploads = _user_root(user_id) / "uploads"
-            visual_images = (
-                load_visual_evidence(results, user_uploads, settings.visual_max_pages)
-                if visual_query and results else []
-            )
-
-            if results or visual_images:
-                evidence_ids = [item["id"] for item in results]
-                evidence_ids.extend(
-                    "visual:" + str(item["source"]) + ":" + str(item["page"])
-                    for item in visual_images
-                )
-                model_name = settings.groq_vision_model if visual_images else settings.groq_model
-                scope = cache.scope_key(evidence_ids, history, model_name, user_id)
-                query_vector = retriever.encoder.encode(
-                    [retrieval_query], normalize_embeddings=True
-                )[0].tolist()
-                response, cache_kind = cache.get(retrieval_query, scope, query_vector)
-                if response is None:
-                    response = answer_question(question, results, visual_images, history)
-                    cache.put(retrieval_query, scope, query_vector, response)
-            elif is_document_specific(question):
-                response = (
-                    "I couldn't find a sufficiently relevant passage in the indexed documents. "
-                    "Check that the correct file is uploaded and indexed, or try the document's exact terminology."
-                )
+            intent = classify_conversation_intent(question)
+            if intent != "knowledge":
+                response = conversation_response(intent, memories)
+                cache_kind = "deterministic"
             else:
-                response = answer_chat(question, history, memories)
+                # All remaining requests are knowledge requests. They must be
+                # answered from this user's documents or explicitly abstained.
+                retrieval_query = build_contextual_query(question, history)
+                visual_query = requires_visual_evidence(retrieval_query)
+                retriever = _retriever(user_id)
+                cache = _cache(user_id)
+                results = retriever.search(retrieval_query, settings.retrieval_k)
+                user_uploads = _user_root(user_id) / "uploads"
+                visual_images = (
+                    load_visual_evidence(results, user_uploads, settings.visual_max_pages)
+                    if visual_query and results else []
+                )
+
+                if results or visual_images:
+                    evidence_ids = [item["id"] for item in results]
+                    evidence_ids.extend(
+                        "visual:" + str(item["source"]) + ":" + str(item["page"])
+                        for item in visual_images
+                    )
+                    model_name = settings.groq_vision_model if visual_images else settings.groq_model
+                    scope = cache.scope_key(evidence_ids, history, model_name, user_id)
+                    query_vector = retriever.encoder.encode(
+                        [retrieval_query], normalize_embeddings=True
+                    )[0].tolist()
+                    response, cache_kind = cache.get(retrieval_query, scope, query_vector)
+                    if response is None:
+                        response = answer_question(question, results, visual_images, history)
+                        cache.put(retrieval_query, scope, query_vector, response)
+                else:
+                    response = (
+                        "I couldn't find sufficient supporting evidence in your indexed documents. "
+                        "Please upload the relevant document or ask a question covered by your knowledge base."
+                    )
+                    cache_kind = "no_evidence"
 
     except Exception:
         logger.exception("Chat request failed for user %s", user_id)
