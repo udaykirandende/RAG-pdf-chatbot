@@ -97,3 +97,28 @@ def test_chat_who_am_i_recalls_saved_name_without_document_retrieval(isolated_st
     result = api.chat(api.ChatRequest(question="Who am I?", conversation_id=conversation_id), user_id)
     assert "Uday" in result["answer"]
     assert result["memory_used"] is True
+
+
+def test_acknowledgement_uses_deterministic_path_without_retrieval(isolated_store, monkeypatch):
+    user_id, error = isolated_store.register("ack@example.com", "a-long-test-password")
+    assert error is None
+    monkeypatch.setattr(api, "_retriever", lambda user: (_ for _ in ()).throw(AssertionError("retrieval should not run")))
+    result = api.chat(api.ChatRequest(question="Thank you!"), user_id)
+    assert result["route"] == "deterministic_conversation"
+    assert result["llm_called"] is False
+    assert result["cache"] == "deterministic"
+
+
+def test_unmatched_factual_query_abstains_without_general_knowledge_llm(isolated_store, monkeypatch):
+    user_id, error = isolated_store.register("grounded@example.com", "a-long-test-password")
+    assert error is None
+
+    class EmptyRetriever:
+        def search(self, query, k):
+            return []
+
+    monkeypatch.setattr(api, "_retriever", lambda user: EmptyRetriever())
+    result = api.chat(api.ChatRequest(question="Explain quantum mechanics"), user_id)
+    assert result["route"] == "document_abstention"
+    assert result["llm_called"] is False
+    assert "insufficient supporting evidence" in result["answer"]
