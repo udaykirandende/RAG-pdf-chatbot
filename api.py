@@ -217,6 +217,8 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
     history = recent_history(messages, settings.chat_history_turns)
     started = time.perf_counter()
     cache_kind = "bypass"
+    route = "knowledge"
+    llm_called = False
     visual_images = []
     results = []
     visual_query = False
@@ -231,12 +233,14 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
         policy_decision = inspect_user_input(question)
         if not policy_decision.allowed:
             response = policy_decision.message
+            route = "policy_block"
             cache_kind = "policy_block"
         elif is_memory_question(question):
             previous_question = (store.last_user_question(user_id, conversation_id)
                                or store.last_user_question(user_id))
             recalled = store.search_messages(user_id, question, limit=5)
             response = format_memory_answer(question, memories, previous_question, recalled)
+            route = "conversation_memory"
         elif profile_facts:
             name = profile_facts.get("name")
             if name:
@@ -244,10 +248,12 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
             else:
                 details = "; ".join(profile_facts.values())
                 response = f"I've saved this in my persistent memory: {details}"
+            route = "profile_memory"
         else:
             intent = classify_conversation_intent(question)
             if intent != "knowledge":
                 response = conversation_response(intent, memories)
+                route = "deterministic_conversation"
                 cache_kind = "deterministic"
             else:
                 # All remaining requests are knowledge requests. They must be
@@ -276,6 +282,7 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
                     )[0].tolist()
                     response, cache_kind = cache.get(retrieval_query, scope, query_vector)
                     if response is None:
+                        llm_called = True
                         response = answer_question(question, results, visual_images, history)
                         cache.put(retrieval_query, scope, query_vector, response)
                 else:
@@ -284,12 +291,19 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
                         "Please upload the relevant document or ask a question covered by your knowledge base."
                     )
                     cache_kind = "no_evidence"
+                    route = "document_abstention"
 
     except Exception:
         logger.exception("Chat request failed for user %s", user_id)
         raise HTTPException(status_code=502, detail="Assistant processing failed. Check server logs.")
 
     elapsed_ms = round((time.perf_counter() - started) * 1000)
+    if logfire is not None:
+        logfire.info(
+            "chat request completed", latency_ms=elapsed_ms, route=route,
+            cache_kind=cache_kind, llm_called=llm_called,
+            retrieved_chunks=len(results), visual_route=bool(visual_images),
+        )
     response += (
         f"\n\n_End-to-end latency: {elapsed_ms} ms | Cache: {cache_kind} | "
         f"Visual route: {'yes' if visual_query else 'no'}_"
@@ -304,6 +318,8 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
         "visual_route": bool(visual_images),
         "sources": [item.get("metadata", {}).get("source") for item in results],
         "memory_used": is_memory_question(question) or bool(profile_facts),
+        "route": route,
+        "llm_called": llm_called,
     }
 
 
