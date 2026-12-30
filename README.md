@@ -7,6 +7,8 @@ A document-grounded AI assistant with a **FastAPI backend**, ChromaDB, Sentence 
 
 See [Architecture and Engineering Guide](docs/ARCHITECTURE_AND_DESIGN.md) for the system design, request lifecycle, guardrail policy, prompt-engineering approach, observability plan, technology choices, alternatives, evaluation criteria, and development sequence.
 
+See [Local Implementation and Testing Guide](docs/LOCAL_IMPLEMENTATION_AND_TESTING.md) for the implemented deterministic routing, strict document-only behavior, API client, local setup, test commands, and remaining integration work.
+
 ## Features
 
 - Unified chat composer supports typed questions or microphone recordings in the same input area. Stop the recording, then press **Send** once; transcription runs automatically on submission (there is no separate transcribe step).
