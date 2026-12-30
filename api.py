@@ -6,6 +6,7 @@ Run locally with:
 from __future__ import annotations
 
 import logging
+from contextlib import nullcontext
 import os
 import time
 import uuid
@@ -262,7 +263,8 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
                 visual_query = requires_visual_evidence(retrieval_query)
                 retriever = _retriever(user_id)
                 cache = _cache(user_id)
-                results = retriever.search(retrieval_query, settings.retrieval_k)
+                with (logfire.span("rag.retrieval", top_k=settings.retrieval_k) if logfire is not None else nullcontext()):
+                    results = retriever.search(retrieval_query, settings.retrieval_k)
                 user_uploads = _user_root(user_id) / "uploads"
                 visual_images = (
                     load_visual_evidence(results, user_uploads, settings.visual_max_pages)
@@ -283,7 +285,8 @@ def chat(payload: ChatRequest, user_id: str = Depends(current_user)):
                     response, cache_kind = cache.get(retrieval_query, scope, query_vector)
                     if response is None:
                         llm_called = True
-                        response = answer_question(question, results, visual_images, history)
+                        with (logfire.span("llm.generation", model=model_name, evidence_chunks=len(results)) if logfire is not None else nullcontext()):
+                            response = answer_question(question, results, visual_images, history)
                         cache.put(retrieval_query, scope, query_vector, response)
                 else:
                     response = (
