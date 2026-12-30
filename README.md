@@ -2,6 +2,11 @@
 
 A document-grounded AI assistant with a **FastAPI backend**, ChromaDB, Sentence Transformers, BM25 hybrid retrieval, and Groq. The legacy Streamlit interface remains available for local experimentation. The API supports authenticated users, isolated per-user document indexes, persistent conversations, and PDF, DOCX, TXT, Markdown, common image files, and optional legacy DOC ingestion.
 
+
+## Engineering documentation
+
+See [Architecture and Engineering Guide](docs/ARCHITECTURE_AND_DESIGN.md) for the system design, request lifecycle, guardrail policy, prompt-engineering approach, observability plan, technology choices, alternatives, evaluation criteria, and development sequence.
+
 ## Features
 
 - Unified chat composer supports typed questions or microphone recordings in the same input area. Stop the recording, then press **Send** once; transcription runs automatically on submission (there is no separate transcribe step).
